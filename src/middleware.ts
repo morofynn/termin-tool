@@ -268,6 +268,12 @@ export const onRequest: MiddlewareHandler = async (ctx, next) => {
     }
   }
 
+  const appointmentsApi = `${baseUrl}/api/admin/appointments`;
+  if ((url.pathname === appointmentsApi || url.pathname.startsWith(`${appointmentsApi}/`)) &&
+      cookies.get('admin_auth')?.value !== adminPassword) {
+    return Response.json({ message: 'Anmeldung erforderlich.' }, { status: 401 });
+  }
+
   // Blockiere direkten Zugriff auf /admin (nur über rewrite erlaubt)
   if (url.pathname === `${baseUrl}/admin`) {
     const authToken = cookies.get('admin_auth')?.value;

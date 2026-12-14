@@ -10,7 +10,7 @@ import {
 import { ScrollArea } from './ui/scroll-area';
 import { Badge } from './ui/badge';
 import { Sparkles, ChevronDown, ChevronUp } from 'lucide-react';
-import { APP_VERSION } from '../lib/version';
+import { APP_VERSION, CHANGELOG } from '../lib/version';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from './ui/collapsible';
 
 interface ChangelogDialogProps {
@@ -20,7 +20,7 @@ interface ChangelogDialogProps {
   hasSeenChangelog?: boolean;
 }
 
-const CHANGELOG_SEEN_KEY = 'changelog_seen_v1.1';
+const CHANGELOG_SEEN_KEY = `changelog_seen_${APP_VERSION}`;
 
 export function ChangelogDialog({ children, className, onOpen, hasSeenChangelog: hasSeenChangelogProp }: ChangelogDialogProps) {
   const [open, setOpen] = useState(false);
@@ -68,7 +68,13 @@ export function ChangelogDialog({ children, className, onOpen, hasSeenChangelog:
         </DialogHeader>
         <ScrollArea className="h-[60vh] pr-4">
           <div className="space-y-6">
-            {/* Version 1.1 - AKTUELL */}
+            <div className="border-l-2 border-blue-500 pl-4">
+              <h3 className="mb-2 font-semibold text-lg">Version {APP_VERSION}</h3>
+              <ul className="list-inside list-disc space-y-1 text-sm text-gray-700">
+                {CHANGELOG[0].changes.map(change => <li key={change}>{change}</li>)}
+              </ul>
+            </div>
+            {/* Version 1.1 */}
             <div className="border-l-2 border-blue-500 pl-4 relative">
               {/* Indicator für neuen Changelog-Eintrag */}
               {open && showIndicator && (
@@ -86,7 +92,7 @@ export function ChangelogDialog({ children, className, onOpen, hasSeenChangelog:
               
               <div className="flex items-center gap-2 mb-2">
                 <h3 className="font-semibold text-lg">Version 1.1</h3>
-                <Badge>Current</Badge>
+                <Badge variant="outline">Historie</Badge>
               </div>
               <p className="text-sm text-gray-500 mb-3">19. November 2025</p>
               <div className="space-y-2">
@@ -177,31 +183,12 @@ export function ChangelogDialog({ children, className, onOpen, hasSeenChangelog:
               </div>
             </Collapsible>
 
-            {/* Version 1.2 - GEPLANT */}
-            <div className="border-l-2 border-gray-300 pl-4 opacity-50">
-              <div className="flex items-center gap-2 mb-2">
-                <h3 className="font-semibold text-lg">Version 1.2</h3>
-                <Badge variant="outline">Geplant</Badge>
-              </div>
-              <p className="text-sm text-gray-500 mb-3">TBA</p>
-              <div className="space-y-2">
-                <div>
-                  <h4 className="font-medium text-sm mb-1">Geplante Features</h4>
-                  <ul className="text-sm space-y-1 text-gray-700 list-disc list-inside">
-                    <li>Termin Umbuchungsfunktion</li>
-                    <li>Export als CSV/Excel</li>
-                  </ul>
-                </div>
-              </div>
-            </div>
-
             {/* Version 2.0 - GEPLANT FÜR 2026 */}
             <div className="border-l-2 border-gray-300 pl-4 opacity-50">
               <div className="flex items-center gap-2 mb-2">
                 <h3 className="font-semibold text-lg">Version 2.0</h3>
-                <Badge variant="outline">Geplant für 2026</Badge>
+                <Badge variant="outline">Geplant</Badge>
               </div>
-              <p className="text-sm text-gray-500 mb-3">2026</p>
               <div className="space-y-2">
                 <div>
                   <h4 className="font-medium text-sm mb-1">Geplante Features</h4>

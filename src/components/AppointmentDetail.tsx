@@ -1,8 +1,8 @@
+import { RescheduleAppointment } from './RescheduleAppointment';
+import { createBerlinDate, toISODateString } from '../lib/date-utils';
 import { getEventName } from '../lib/event-config';
 import { getDayName } from '../lib/event-config';
 import { useState, useEffect } from 'react';
-import { format, parseISO } from 'date-fns';
-import { de } from 'date-fns/locale';
 import { motion } from 'framer-motion';
 import {
   Calendar,
@@ -61,6 +61,7 @@ interface AppSettings {
   eventLocation: string;
   eventHall: string;
   eventYear?: number;
+  appointmentDurationMinutes?: number;
 }
 
 const DAY_NAMES_FULL: Record<string, string> = {
@@ -127,6 +128,7 @@ export default function AppointmentDetail({ appointmentId }: { appointmentId: st
           eventLocation: data.settings.eventLocation || DEFAULT_SETTINGS.eventLocation,
           eventHall: data.settings.eventHall || DEFAULT_SETTINGS.eventHall,
           eventYear: data.settings.eventYear,
+          appointmentDurationMinutes: data.settings.appointmentDurationMinutes,
         });
       }
     } catch (err) {
@@ -163,15 +165,10 @@ export default function AppointmentDetail({ appointmentId }: { appointmentId: st
     }
   };
 
-  const safeFormatDate = (dateString: string, formatStr: string) => {
-    try {
-      if (!dateString) return 'Ungültiges Datum';
-      const date = parseISO(dateString);
-      if (isNaN(date.getTime())) return 'Ungültiges Datum';
-      return format(date, formatStr, { locale: de });
-    } catch {
-      return 'Ungültiges Datum';
-    }
+  const safeFormatDate = (dateString: string, options: Intl.DateTimeFormatOptions) => {
+    const date = new Date(dateString);
+    if (!Number.isFinite(date.getTime())) return 'Ungültiges Datum';
+    return new Intl.DateTimeFormat('de-DE', { ...options, timeZone: 'Europe/Berlin' }).format(date);
   };
 
   const getStatusColor = (status: string) => {
@@ -277,13 +274,10 @@ export default function AppointmentDetail({ appointmentId }: { appointmentId: st
 
   const titleLines = getTitleLines();
 
-  // Helper: Calculate end time (30 minutes after start)
-  const getEndTime = (startTime: string): string => {
-    const [hours, minutes] = startTime.split(':').map(Number);
-    const endDate = new Date();
-    endDate.setHours(hours, minutes + 30, 0, 0);
-    return `${String(endDate.getHours()).padStart(2, '0')}:${String(endDate.getMinutes()).padStart(2, '0')}`;
-  };
+  const duration = settings.appointmentDurationMinutes ?? 30;
+  const start = createBerlinDate(toISODateString(new Date(appointment.appointmentDate)), appointment.time);
+  const endTime = safeFormatDate(new Date(start.getTime() + duration * 60_000).toISOString(),
+    { hour: '2-digit', minute: '2-digit' });
 
   return (
     <div className="min-h-screen p-4 md:p-8" style={{ background: 'transparent' }}>
@@ -392,7 +386,7 @@ export default function AppointmentDetail({ appointmentId }: { appointmentId: st
                 <div className="min-w-0 flex-1">
                   <p className="text-xs text-gray-500 mb-0.5">Datum</p>
                   <p className="text-sm font-bold text-gray-900 truncate">
-                    {safeFormatDate(appointment.appointmentDate, 'dd. MMM yyyy')}
+                    {safeFormatDate(appointment.appointmentDate, { day: '2-digit', month: 'short', year: 'numeric' })}
                   </p>
                   <p className="text-xs text-gray-600">{DAY_NAMES_FULL[appointment.day]}</p>
                 </div>
@@ -403,9 +397,9 @@ export default function AppointmentDetail({ appointmentId }: { appointmentId: st
                   <Clock className="w-5 h-5 text-blue-600" />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="text-xs text-gray-500 mb-0.5">Uhrzeit</p>
+                  <p className="text-xs text-gray-500 mb-0.5">Uhrzeit in München</p>
                   <p className="text-sm font-bold text-gray-900">{appointment.time} Uhr</p>
-                  <p className="text-xs text-gray-600">30 Minuten</p>
+                  <p className="text-xs text-gray-600">{duration} Minuten</p>
                 </div>
               </div>
 
@@ -422,6 +416,18 @@ export default function AppointmentDetail({ appointmentId }: { appointmentId: st
             </div>
 
             <Separator className="my-6" />
+
+            {appointment.status !== 'cancelled' && (
+              <div className="mb-6 flex flex-wrap items-center gap-3">
+                {start.getTime() > Date.now() && <RescheduleAppointment id={appointment.id}
+                  currentKey={`${appointment.day}-${appointment.time}`} onChanged={fetchAppointment} />}
+                {appointment.status === 'confirmed' && (
+                  <Button asChild variant="outline"><a href={`${baseUrl}/api/appointment/${appointment.id}/download-ics`}>
+                    Zum Kalender hinzufügen
+                  </a></Button>
+                )}
+              </div>
+            )}
 
             {/* Kundendaten */}
             <div className="space-y-4 mb-6">
@@ -527,8 +533,8 @@ export default function AppointmentDetail({ appointmentId }: { appointmentId: st
             {/* Zusatzinfo */}
             <div className="text-center text-xs text-gray-500">
               <div className="mb-1">
-                Termin erstellt am {safeFormatDate(appointment.createdAt, 'dd.MM.yyyy')} um{' '}
-                {safeFormatDate(appointment.createdAt, 'HH:mm')} Uhr
+                Termin erstellt am {safeFormatDate(appointment.createdAt, { day: '2-digit', month: '2-digit', year: 'numeric' })} um{' '}
+                {safeFormatDate(appointment.createdAt, { hour: '2-digit', minute: '2-digit' })} Uhr
               </div>
               {appointment.googleEventId && (
                 <Badge variant="outline" className="text-[10px] h-5 mt-1">
@@ -550,7 +556,7 @@ export default function AppointmentDetail({ appointmentId }: { appointmentId: st
               phone: appointment.phone,
               date: appointment.appointmentDate,
               startTime: appointment.time,
-              endTime: getEndTime(appointment.time),
+              endTime,
               message: appointment.message,
             }}
             settings={settings}

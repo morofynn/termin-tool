@@ -263,7 +263,13 @@ export async function removeFromAppointmentsList(
  */
 export async function getAllAppointments(kv: KVNamespace): Promise<Appointment[]> {
   try {
-    const appointmentIds = await getAppointmentsList(kv);
+    const appointmentIds = new Set(await getAppointmentsList(kv));
+    let cursor: string | undefined;
+    do {
+      const page = await kv.list({ prefix: 'appointment:', cursor });
+      for (const key of page.keys) appointmentIds.add(key.name.slice('appointment:'.length));
+      cursor = page.list_complete === false ? page.cursor : undefined;
+    } while (cursor);
     const appointments: Appointment[] = [];
     
     for (const id of appointmentIds) {

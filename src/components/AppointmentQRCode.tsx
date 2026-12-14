@@ -1,3 +1,4 @@
+import { getBerlinCalendarTimes } from '../lib/date-utils';
 import { useState, useEffect, useRef } from 'react';
 import QRCode from 'qrcode';
 import { Download, Calendar } from 'lucide-react';
@@ -72,15 +73,9 @@ export default function AppointmentQRCode({ appointmentId, appointmentData, sett
 
   const handleDownloadICS = () => {
     try {
-      const appointmentDate = new Date(appointmentData.date);
-      const [startHours, startMinutes] = appointmentData.startTime.split(':').map(Number);
-      const [endHours, endMinutes] = appointmentData.endTime.split(':').map(Number);
-
-      const startDateTime = new Date(appointmentDate);
-      startDateTime.setHours(startHours, startMinutes, 0, 0);
-
-      const endDateTime = new Date(appointmentDate);
-      endDateTime.setHours(endHours, endMinutes, 0, 0);
+      const { startDateTime, endDateTime } = getBerlinCalendarTimes(
+        appointmentData.date, appointmentData.startTime, appointmentData.endTime
+      );
 
       const appointmentUrl = `${window.location.origin}${window.location.pathname}`;
       const location = `${settings.eventLocation}, ${settings.eventHall}`;

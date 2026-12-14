@@ -91,7 +91,12 @@ describe('date-utils', () => {
 
     it('should handle noon time', () => {
       const result = createAppointmentDateTime('2026-01-16', '12:00');
-      expect(result).toMatch(/2026-01-16T11:00:00/); // UTC+1
+      expect(result).toBe('2026-01-16T12:00:00+01:00');
+      expect(new Date(result).toISOString()).toBe('2026-01-16T11:00:00.000Z');
+    });
+
+    it('uses the summer offset in Berlin', () => {
+      expect(createAppointmentDateTime('2027-07-02', '10:00')).toBe('2027-07-02T10:00:00+02:00');
     });
   });
 

@@ -4,10 +4,21 @@
  * Update this file when releasing a new version.
  */
 
-export const VERSION = '1.1.11';
+export const VERSION = '1.2.0';
 export const APP_VERSION = VERSION; // Alias für Kompatibilität
-export const VERSION_DATE = '2025-01-25';
+export const VERSION_DATE = '2026-12-14';
 export const CHANGELOG = [
+  {
+    version: VERSION,
+    date: VERSION_DATE,
+    changes: [
+      'Termine über den Bestätigungslink umbuchen.',
+      'Team-Übersicht mit Tagesansicht, Suche und Check-in.',
+      'Terminbestätigung mit Messezeit, Stand und Kalender-Download.',
+      'Parallele Buchungen beachten die Kapazität des Zeitslots.',
+      'Terminzeiten und Kalenderexporte verwenden die Zeitzone Europe/Berlin.',
+    ],
+  },
   {
     version: '1.1.11',
     date: '2025-01-25',

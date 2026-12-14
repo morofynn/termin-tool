@@ -1,3 +1,4 @@
+import { getBerlinCalendarTimes } from './date-utils';
 /**
  * Moderne Email Templates mit dynamischen Settings und ICS-Dateien
  * 
@@ -77,17 +78,8 @@ export function generateICS(appointment: AppointmentData, settings: EmailSetting
     // ✅ KEIN method Parameter
   });
   
-  // Parse Date & Time
-  const appointmentDate = new Date(appointment.date);
-  const [startHour, startMin] = appointment.startTime.split(':').map(Number);
-  const [endHour, endMin] = appointment.endTime.split(':').map(Number);
-  
-  const startDateTime = new Date(appointmentDate);
-  startDateTime.setHours(startHour, startMin, 0, 0);
-  
-  const endDateTime = new Date(appointmentDate);
-  endDateTime.setHours(endHour, endMin, 0, 0);
-  
+  const { startDateTime, endDateTime } = getBerlinCalendarTimes(appointment.date, appointment.startTime, appointment.endTime);
+
   // Kunden-ICS: Zeige FIRMENDATEN prominent mit Absätzen
   const description = [
     `Termin mit ${settings.companyName}`,
@@ -131,6 +123,7 @@ export function generateICS(appointment: AppointmentData, settings: EmailSetting
 function formatDate(dateString: string): string {
   const date = new Date(dateString);
   const options: Intl.DateTimeFormatOptions = { 
+    timeZone: 'Europe/Berlin',
     weekday: 'long', 
     year: 'numeric', 
     month: 'long', 

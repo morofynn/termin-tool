@@ -1,3 +1,4 @@
+import { TIME_SLOTS } from '../../lib/time-slots';
 import type { APIRoute } from 'astro';
 import { createAuditLog } from './admin/audit-log';
 import { sendAdminNotification, sendCustomerNotification } from '../../lib/email';
@@ -11,7 +12,8 @@ import { getAppointmentUrl } from '../../lib/url-utils';
 
 // ✅ NEW: Import Utils
 import { getSettings, saveAppointment, addToAppointmentsList, removeFromAppointmentsList, getAllAppointments } from '../../lib/kv-utils';
-import { reserveSlot, releaseSlot, isSlotAvailable } from '../../lib/slot-utils';
+import { generateSlotKey } from '../../lib/slot-utils';
+import { legacyBookingCount, reserveBooking, releaseBooking } from '../../lib/booking-capacity';
 import { createAppointmentDateTime } from '../../lib/date-utils';
 
 // Helper-Funktion für Day-Labels
@@ -104,12 +106,11 @@ export const POST: APIRoute = async ({ request, locals, url }) => {
     // Verwende sanitized data
     const sanitizedData = validation.sanitized!;
 
-    // Tag validieren
-    if (!['friday', 'saturday', 'saturday', 'sunday'].includes(day)) {
-      return new Response(
-        JSON.stringify({ message: 'Ungültiger Tag ausgewählt' }),
-        { status: 400, headers: { 'Content-Type': 'application/json' } }
-      );
+    if (!Object.hasOwn(TIME_SLOTS, day) || !TIME_SLOTS[day].includes(time) ||
+        settings.availableDays?.[day] === false || settings.maintenanceMode || settings.eventEnded) {
+      return new Response(JSON.stringify({ message: 'Dieser Termin ist nicht buchbar.' }), {
+        status: 400, headers: { 'Content-Type': 'application/json' },
+      });
     }
 
     // ✅ MIGRATION: DOPPELBUCHUNGSSCHUTZ (mit Utility)
@@ -146,39 +147,33 @@ export const POST: APIRoute = async ({ request, locals, url }) => {
     const appointmentDate = new Date(appointmentDateTimeStr);
 
     // Endzeit (aus Settings)
-    const endDate = new Date(appointmentDate);
-    endDate.setMinutes(appointmentDate.getMinutes() + (settings.appointmentDurationMinutes || 30));
+    const endDate = new Date(appointmentDate.getTime() + (settings.appointmentDurationMinutes || 30) * 60_000);
 
     // ✅ FIX RACE CONDITION: Appointment ID JETZT generieren
-    const appointmentId = `apt_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+    const appointmentId = `apt_${Date.now()}_${crypto.randomUUID()}`;
     
     // ✅ FIX: Zentrale URL-Generierung mit ADMIN_BASE_URL
     const appointmentUrl = getAppointmentUrl(appointmentId, locals?.runtime?.env, url.origin);
     
     const autoConfirm = settings.bookingMode === 'automatic';
 
-    // ✅ MIGRATION: Slot-Verfügbarkeit prüfen mit Utility
-    const dateKey = eventDateISO;
-    const slotAvailable = await isSlotAvailable(kv, day, time, dateKey, settings.maxAppointmentsPerSlot);
-
-    if (!slotAvailable) {
+    const db = locals.runtime?.env?.BOOKINGS_DB;
+    if (!db) {
+      return new Response(JSON.stringify({ message: 'Buchungen sind vorübergehend nicht verfügbar.' }), {
+        status: 503,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+    const slot = generateSlotKey(day, time, eventDateISO);
+    const legacyCount = await legacyBookingCount(kv, slot);
+    const reserved = await reserveBooking(db, slot, appointmentId, settings.maxAppointmentsPerSlot - legacyCount);
+    if (!reserved) {
       return new Response(
-        JSON.stringify({ 
-          message: 'Dieser Zeitslot ist leider bereits ausgebucht. Bitte wählen Sie einen anderen Zeitpunkt.' 
-        }),
+        JSON.stringify({ message: 'Dieser Zeitslot ist leider bereits ausgebucht. Bitte wählen Sie einen anderen Zeitpunkt.' }),
         { status: 409, headers: { 'Content-Type': 'application/json' } }
       );
     }
 
-    // ✅ MIGRATION: SOFORT Slot reservieren mit Utility
-    const slotReserved = await reserveSlot(kv, day, time, dateKey, appointmentId);
-    if (!slotReserved) {
-      console.error('Failed to reserve slot');
-      return new Response(
-        JSON.stringify({ message: 'Fehler beim Reservieren des Zeitslots' }),
-        { status: 500, headers: { 'Content-Type': 'application/json' } }
-      );
-    }
 
     // Appointment Objekt erstellen (VORLÄUFIG ohne googleEventId)
     const appointment: Appointment = {
@@ -380,14 +375,13 @@ Termin verwalten: ${appointmentUrl}
         console.log('⚠️ Starting cleanup after booking error...');
         
         // ✅ MIGRATION: Cleanup mit Utils
-        // 1. Slot freigeben
-        await releaseSlot(kv, day, time, dateKey, appointmentId);
-        
-        // 2. Aus Liste entfernen
+        // Remove the failed appointment before releasing its reservation.
+        // Remove the failed appointment from the index.
         await removeFromAppointmentsList(kv, appointmentId);
         
         // 3. Appointment löschen
         await kv.delete(`appointment:${appointmentId}`);
+        await releaseBooking(db, appointmentId);
         
         // 4. Google Calendar Event löschen (falls erstellt)
         if (googleEventId && googleClientId && googleClientSecret && googleRefreshToken) {

@@ -7,8 +7,8 @@ import { getAppointmentUrl } from '../../../lib/url-utils';
 
 // ✅ MIGRATION: Import Utils
 import { getAppointment, saveAppointment, deleteAppointment as deleteAppointmentFromKV, getAllAppointments, getSettings } from '../../../lib/kv-utils';
-import { releaseSlot, extractDateKey } from '../../../lib/slot-utils';
-import { validateAndParseBerlinDate } from '../../../lib/date-utils';
+import { lockAppointment, releaseBooking } from '../../../lib/booking-capacity';
+import { createBerlinDate, toISODateString, validateAndParseBerlinDate } from '../../../lib/date-utils';
 
 // GET: Alle Termine abrufen
 export const GET: APIRoute = async ({ locals }) => {
@@ -51,6 +51,7 @@ export const GET: APIRoute = async ({ locals }) => {
 
 // POST: Termin-Status ändern
 export const POST: APIRoute = async ({ request, locals }) => {
+  let unlock: (() => Promise<void>) | null = null;
   try {
     const KV = locals?.runtime?.env?.APPOINTMENTS_KV;
     if (!KV) {
@@ -74,6 +75,11 @@ export const POST: APIRoute = async ({ request, locals }) => {
       });
     }
 
+    const bookingsDb = locals.runtime?.env?.BOOKINGS_DB;
+    if (!bookingsDb) return Response.json({ message: 'Buchungen sind vorübergehend nicht verfügbar.' }, { status: 503 });
+    unlock = await lockAppointment(bookingsDb, id);
+    if (!unlock) return Response.json({ message: 'Dieser Termin wird gerade bearbeitet.' }, { status: 409 });
+
     // ✅ MIGRATION: Verwende getAppointment() Utility
     const appointment = await getAppointment(KV, id);
     if (!appointment) {
@@ -88,7 +94,19 @@ export const POST: APIRoute = async ({ request, locals }) => {
 
     // Aktionen ausführen
     switch (action) {
+      case 'check-in':
+        if (appointment.status !== 'confirmed') {
+          return Response.json({ message: 'Nur bestätigte Termine können eingecheckt werden.' }, { status: 409 });
+        }
+        if (!appointment.checkedInAt) {
+          appointment.checkedInAt = new Date().toISOString();
+          if (!await saveAppointment(KV, appointment)) throw new Error('Failed to save check-in');
+        }
+        return Response.json({ success: true, checkedInAt: appointment.checkedInAt });
       case 'confirm':
+        if (appointment.status !== 'pending') {
+          return Response.json({ message: 'Nur offene Anfragen können bestätigt werden.' }, { status: 409 });
+        }
         console.log('🔄 Executing confirm action...');
         return await confirmAppointment(appointment, KV, request.url, locals);
       case 'cancel':
@@ -114,6 +132,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
       status: 500,
       headers: { 'Content-Type': 'application/json' },
     });
+  } finally {
+    await unlock?.().catch(error => console.error('Appointment lock release failed:', error));
   }
 };
 
@@ -242,7 +262,10 @@ async function cancelAppointment(
   }
   
   // ✅ MIGRATION: Verwende saveAppointment() Utility
-  await saveAppointment(KV, appointment);
+  if (!await saveAppointment(KV, appointment)) throw new Error('Failed to save cancellation');
+  const db = locals.runtime?.env?.BOOKINGS_DB;
+  if (!db) throw new Error('Booking database unavailable');
+  await releaseBooking(db, appointment.id);
 
   // Audit Log
   await createAuditLog(
@@ -364,25 +387,10 @@ async function deleteAppointmentHandler(
       console.log('⏭️ No Google Calendar event to delete');
     }
 
-    // ✅ MIGRATION: Slot freigeben mit Utility
-    const appointmentDate = validateAndParseBerlinDate(appointment.appointmentDate);
-    if (appointmentDate) {
-      const dateKey = extractDateKey(appointment.appointmentDate);
-      await releaseSlot(KV, appointment.day, appointment.time, dateKey, appointment.id);
-    } else {
-      console.error(`Invalid appointmentDate for appointment ${appointment.id}: ${appointment.appointmentDate}`);
-      
-      await createAuditLog(
-        KV,
-        '⚠️ Ungültiges Datum',
-        `Termin ${appointment.id} hat ein ungültiges appointmentDate: ${appointment.appointmentDate}`,
-        appointment.id,
-        'system'
-      );
-    }
-
-    // ✅ MIGRATION: Termin löschen mit Utility (inkl. Liste-Cleanup)
-    await deleteAppointmentFromKV(KV, appointment.id);
+    if (!await deleteAppointmentFromKV(KV, appointment.id)) throw new Error('Failed to delete appointment');
+    const db = locals.runtime?.env?.BOOKINGS_DB;
+    if (!db) throw new Error('Booking database unavailable');
+    await releaseBooking(db, appointment.id);
     console.log('✅ Appointment deleted from KV');
 
     return new Response(JSON.stringify({ success: true }), {
@@ -461,11 +469,8 @@ async function createGoogleCalendarEvent(
       throw new Error(`Invalid appointmentDate: ${appointment.appointmentDate}`);
     }
     
-    const [hours, minutes] = appointment.time.split(':').map(Number);
-    appointmentDate.setHours(hours, minutes, 0, 0);
-
-    const endDate = new Date(appointmentDate);
-    endDate.setMinutes(endDate.getMinutes() + durationMinutes);
+    const startDate = createBerlinDate(toISODateString(appointmentDate), appointment.time);
+    const endDate = new Date(startDate.getTime() + durationMinutes * 60_000);
 
     // Event erstellen
     const event = {
@@ -482,7 +487,7 @@ async function createGoogleCalendarEvent(
         `Termin-Details: ${appointmentUrl}`,
       ].filter(Boolean).join('\n'),
       start: {
-        dateTime: appointmentDate.toISOString(),
+        dateTime: startDate.toISOString(),
         timeZone: 'Europe/Berlin',
       },
       end: {

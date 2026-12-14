@@ -6,7 +6,7 @@ import { DAY_NAMES } from '../../../../lib/constants';
 import type { Appointment, Settings, DayKey } from '../../../../types/appointments';
 import { getAppointmentUrl } from '../../../../lib/url-utils';
 import { getSettings, getAppointment, updateAppointment } from '../../../../lib/kv-utils';
-import { releaseSlot } from '../../../../lib/slot-utils';
+import { lockAppointment, releaseBooking } from '../../../../lib/booking-capacity';
 import { validateAndParseBerlinDate } from '../../../../lib/date-utils';
 
 // Helper-Funktionen für Full Day-Labels
@@ -17,6 +17,7 @@ const DAY_NAMES_FULL: Record<DayKey, string> = {
 };
 
 export const POST: APIRoute = async ({ request, locals, url }) => {
+  let unlock: (() => Promise<void>) | null = null;
   try {
     const body = await request.json() as { id?: string };
     const { id } = body;
@@ -39,6 +40,11 @@ export const POST: APIRoute = async ({ request, locals, url }) => {
     }
 
     // ✅ Verwende getAppointment() aus kv-utils
+    const bookingsDb = locals.runtime?.env?.BOOKINGS_DB;
+    if (!bookingsDb) return Response.json({ message: 'Buchungen sind vorübergehend nicht verfügbar.' }, { status: 503 });
+    unlock = await lockAppointment(bookingsDb, id);
+    if (!unlock) return Response.json({ message: 'Dieser Termin wird gerade bearbeitet.' }, { status: 409 });
+
     const appointment = await getAppointment(kv, id);
     if (!appointment) {
       return new Response(
@@ -104,28 +110,16 @@ export const POST: APIRoute = async ({ request, locals, url }) => {
     // ✅ Verwende getSettings() für normalisierte Settings
     const settings = await getSettings(kv);
 
-    // ✅ Verwende releaseSlot() aus slot-utils
     try {
-      const released = await releaseSlot(
-        kv,
-        appointment.day,
-        appointment.time,
-        appointment.appointmentDate,
-        id
-      );
-
-      if (released) {
-        console.log(`✅ Slot released for ${appointment.day} ${appointment.time}`);
-      } else {
-        console.warn(`⚠️ Slot not found or already released for ${appointment.day} ${appointment.time}`);
-      }
-
       // Status auf cancelled setzen
       appointment.status = 'cancelled';
       appointment.updatedAt = new Date().toISOString();
       
       // ✅ Verwende updateAppointment() aus kv-utils
-      await updateAppointment(kv, appointment);
+      if (!await updateAppointment(kv, appointment)) throw new Error('Failed to save cancellation');
+      const db = locals.runtime?.env?.BOOKINGS_DB;
+      if (!db) throw new Error('Booking database unavailable');
+      await releaseBooking(db, id);
 
       // ✅ Zentrale URL-Generierung
       const appointmentUrl = getAppointmentUrl(id, locals?.runtime?.env, url.origin);
@@ -216,5 +210,7 @@ export const POST: APIRoute = async ({ request, locals, url }) => {
       }),
       { status: 500, headers: { 'Content-Type': 'application/json' } }
     );
+  } finally {
+    await unlock?.().catch(error => console.error('Appointment lock release failed:', error));
   }
 };

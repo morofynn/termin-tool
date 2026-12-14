@@ -1,3 +1,4 @@
+import { TeamOverview } from './TeamOverview';
 import { useState, useEffect } from 'react';
 import {
   Calendar,
@@ -73,6 +74,7 @@ interface Appointment {
   status: 'confirmed' | 'cancelled' | 'pending';
   createdAt: string;
   updatedAt?: string;
+  checkedInAt?: string;
 }
 
 interface AppointmentsResponse {
@@ -135,6 +137,7 @@ const calculateUnseenCount = (appointments: Appointment[], seenMap: Map<string, 
 };
 
 export default function AdminAppointments() {
+  const [teamOpen, setTeamOpen] = useState(false);
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -543,6 +546,9 @@ export default function AdminAppointments() {
           </div>
         </div>
       </div>
+
+      <div className="mb-4"><Button variant="outline" onClick={() => setTeamOpen(true)}>Team-Übersicht</Button></div>
+      <TeamOverview open={teamOpen} onOpenChange={setTeamOpen} appointments={appointments} refresh={fetchAppointments} />
 
       {/* Filter & Search */}
       <Card className="mb-4 sm:mb-6 shadow-md">

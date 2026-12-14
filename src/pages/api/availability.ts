@@ -1,9 +1,11 @@
+import { TIME_SLOTS } from '../../lib/time-slots';
 import type { APIRoute } from 'astro';
 import { EVENT_CONFIG, type EventDay, getEventDateISO } from '../../lib/event-config';
 
 // ✅ MIGRATION: Import Utils
-import { getSettings, getAppointment } from '../../lib/kv-utils';
-import { getSlotBookings } from '../../lib/slot-utils';
+import { getSettings } from '../../lib/kv-utils';
+import { generateSlotKey } from '../../lib/slot-utils';
+import { getReservationCounts, legacyBookingCount } from '../../lib/booking-capacity';
 
 type DayKey = EventDay;
 
@@ -21,25 +23,6 @@ const DEFAULT_AVAILABLE_DAYS = {
   friday: true,
   saturday: true,
   sunday: true,
-};
-
-// Zeitslots Definition - muss mit AppointmentScheduler übereinstimmen
-const TIME_SLOTS = {
-  friday: Array.from({ length: 15 }, (_, i) => {
-    const hour = Math.floor(i / 2) + 10;
-    const minute = i % 2 === 0 ? '00' : '30';
-    return `${hour.toString().padStart(2, '0')}:${minute}`;
-  }),
-  saturday: Array.from({ length: 15 }, (_, i) => {
-    const hour = Math.floor(i / 2) + 10;
-    const minute = i % 2 === 0 ? '00' : '30';
-    return `${hour.toString().padStart(2, '0')}:${minute}`;
-  }),
-  sunday: Array.from({ length: 13 }, (_, i) => {
-    const hour = Math.floor(i / 2) + 10;
-    const minute = i % 2 === 0 ? '00' : '30';
-    return `${hour.toString().padStart(2, '0')}:${minute}`;
-  }),
 };
 
 export const GET: APIRoute = async ({ locals }) => {
@@ -81,68 +64,26 @@ export const GET: APIRoute = async ({ locals }) => {
       );
     }
 
-    // Initialisiere availability mit ALLEN Slots
-    const availability: SlotAvailability = {};
-    const allDays: DayKey[] = ['friday', 'saturday', 'sunday'];
+    const db = locals.runtime?.env?.BOOKINGS_DB;
+    if (!db) throw new Error('Booking database unavailable');
 
-    // Erstelle ALLE Slots zuerst (unabhängig von Buchungen)
+    const allDays: DayKey[] = ['friday', 'saturday', 'sunday'];
+    const dates = {
+      friday: getEventDateISO('friday', settings),
+      saturday: getEventDateISO('saturday', settings),
+      sunday: getEventDateISO('sunday', settings),
+    };
+    const reservations = await getReservationCounts(db, dates);
+    const availability: SlotAvailability = {};
     for (const day of allDays) {
-      const slots = TIME_SLOTS[day];
-      for (const time of slots) {
-        const slotKey = `${day}-${time}`;
-        
-        // Standard: verfügbar wenn Tag aktiviert ist
-        availability[slotKey] = {
-          booked: 0,
-          available: availableDays[day] === true,
+      for (const time of TIME_SLOTS[day]) {
+        const slot = generateSlotKey(day, time, dates[day]);
+        const booked = await legacyBookingCount(kv, slot) + (reservations.get(slot) ?? 0);
+        availability[`${day}-${time}`] = {
+          booked,
+          available: availableDays[day] === true && booked < maxAppointmentsPerSlot,
         };
       }
-    }
-
-    // Jetzt zähle die tatsächlichen Buchungen und aktualisiere die Verfügbarkeit
-    for (const day of allDays) {
-      const slots = TIME_SLOTS[day];
-      
-      for (const time of slots) {
-        const eventDate = getEventDateISO(day, settings);
-        const responseKey = `${day}-${time}`;
-        
-        try {
-          // ✅ MIGRATION: Verwende getSlotBookings() Utility
-          const appointmentIds = await getSlotBookings(kv, day, time, eventDate);
-          
-          if (appointmentIds.length > 0) {
-            // Zähle nur aktive Termine (nicht cancelled)
-            let activeCount = 0;
-            for (const aptId of appointmentIds) {
-              const apt = await getAppointment(kv, aptId);
-              if (apt && apt.status !== 'cancelled') {
-                activeCount++;
-              }
-            }
-            
-            // Aktualisiere die Buchungsanzahl
-            availability[responseKey].booked = activeCount;
-            
-            // Aktualisiere Verfügbarkeit: nur verfügbar wenn Tag aktiviert UND noch Plätze frei
-            if (availableDays[day]) {
-              availability[responseKey].available = activeCount < maxAppointmentsPerSlot;
-            } else {
-              availability[responseKey].available = false;
-            }
-          }
-        } catch (error) {
-          console.error(`Error reading slot ${day}:${time}:${eventDate}:`, error);
-        }
-      }
-    }
-
-    console.log(`Availability calculated with ${Object.keys(availability).length} slots`);
-    
-    // Debug: Zeige ein paar Beispiel-Slots
-    const sampleKeys = Object.keys(availability).slice(0, 5);
-    for (const key of sampleKeys) {
-      console.log(`Sample slot ${key}:`, availability[key]);
     }
 
     // ✅ FIX: Sende maxBookingsPerSlot mit in der Response
@@ -162,8 +103,8 @@ export const GET: APIRoute = async ({ locals }) => {
   } catch (error) {
     console.error('Availability check error:', error);
     return new Response(
-      JSON.stringify({}),
-      { status: 200, headers: { 'Content-Type': 'application/json' } }
+      JSON.stringify({ message: 'Verfügbarkeit konnte nicht geladen werden.' }),
+      { status: 503, headers: { 'Content-Type': 'application/json' } }
     );
   }
 };

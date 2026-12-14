@@ -370,23 +370,6 @@ describe('slot-utils', () => {
   });
 
   describe('Edge Cases', () => {
-    it('should handle concurrent reservations', async () => {
-      // Simuliere gleichzeitige Reservierungen
-      const promises = [
-        reserveSlot(mockKV, 'friday', '10:00', '2026-01-16', 'apt_1'),
-        reserveSlot(mockKV, 'friday', '10:00', '2026-01-16', 'apt_2'),
-        reserveSlot(mockKV, 'friday', '10:00', '2026-01-16', 'apt_3'),
-      ];
-
-      await Promise.all(promises);
-
-      const slotData = await mockKV.get('slot:friday:10:00:2026-01-16');
-      const appointments = JSON.parse(slotData!);
-      
-      // Alle sollten drin sein (Race Condition in echtem KV möglich, aber Mock ist synchron)
-      expect(appointments.length).toBeGreaterThanOrEqual(3);
-    });
-
     it('should handle special characters in IDs', async () => {
       const specialId = 'apt_123-abc_456.xyz';
       

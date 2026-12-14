@@ -13,13 +13,7 @@
  * @returns Date-Objekt in Europe/Berlin Timezone
  */
 export function createBerlinDate(isoDate: string, time?: string): Date {
-  if (time) {
-    // Mit Zeit: z.B. "2026-01-16T10:30:00+01:00"
-    return new Date(`${isoDate}T${time}:00+01:00`);
-  } else {
-    // Ohne Zeit: Midnight in Berlin
-    return new Date(`${isoDate}T00:00:00+01:00`);
-  }
+  return new Date(createAppointmentDateTime(isoDate, time ?? '00:00'));
 }
 
 /**
@@ -27,14 +21,9 @@ export function createBerlinDate(isoDate: string, time?: string): Date {
  * ✅ IMPROVED: Verwendet Berlin Timezone
  */
 export function addDays(dateString: string, days: number): string {
-  const date = createBerlinDate(dateString);
-  date.setDate(date.getDate() + days);
-  
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  
-  return `${year}-${month}-${day}`;
+  const date = new Date(`${dateString}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
 }
 
 /**
@@ -62,7 +51,7 @@ export function isValidISODate(dateString: string): boolean {
   if (!pattern.test(dateString)) return false;
   
   const date = createBerlinDate(dateString);
-  return !isNaN(date.getTime());
+  return !isNaN(date.getTime()) && toISODateString(date) === dateString;
 }
 
 /**
@@ -124,11 +113,7 @@ export function isEventInPast(date: Date | string): boolean {
   const eventDate = typeof date === 'string' ? new Date(date) : date;
   const now = new Date();
   
-  // Setze beide auf Mitternacht für Tagesvergleich
-  const eventDay = new Date(eventDate.getFullYear(), eventDate.getMonth(), eventDate.getDate());
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  
-  return eventDay < today;
+  return toISODateString(eventDate) < toISODateString(now);
 }
 
 /**
@@ -167,14 +152,26 @@ export function validateAndParseBerlinDate(dateString: string): Date | null {
  * ✅ NEW: Erstellt einen ISO DateTime String für einen Termin
  * Format: "2026-01-16T10:30:00+01:00"
  */
+const berlinOffsetFormatter = new Intl.DateTimeFormat('en', {
+  timeZone: 'Europe/Berlin',
+  timeZoneName: 'longOffset',
+});
+
 export function createAppointmentDateTime(isoDate: string, time: string): string {
-  const date = createBerlinDate(isoDate, time);
-  
-  // Format: YYYY-MM-DDTHH:MM:SS+01:00
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  const [hours, minutes] = time.split(':');
-  
-  return `${year}-${month}-${day}T${hours}:${minutes}:00+01:00`;
+  const localTime = `${isoDate}T${time}:00`;
+  const utcGuess = Date.parse(`${localTime}Z`);
+  if (!Number.isFinite(utcGuess)) return '';
+  const getOffset = (instant: number) => berlinOffsetFormatter.formatToParts(instant)
+    .find(part => part.type === 'timeZoneName')!.value.slice(3);
+  const firstOffset = getOffset(utcGuess);
+  const adjustedInstant = Date.parse(localTime + firstOffset);
+  return localTime + getOffset(adjustedInstant);
+}
+
+export function getBerlinCalendarTimes(date: string, start: string, end: string) {
+  const day = toISODateString(new Date(date));
+  return {
+    startDateTime: createBerlinDate(day, start),
+    endDateTime: createBerlinDate(end <= start ? addDays(day, 1) : day, end),
+  };
 }

@@ -1,7 +1,8 @@
+import { getAppointmentUrl } from '../../../../lib/url-utils';
 import type { APIRoute } from 'astro';
 import ical from 'ical-generator';
 import { getSettings, getAppointment } from '../../../../lib/kv-utils';
-import { validateAndParseBerlinDate } from '../../../../lib/date-utils';
+import { createBerlinDate, toISODateString, validateAndParseBerlinDate } from '../../../../lib/date-utils';
 
 export const GET: APIRoute = async ({ params, locals, request }) => {
   const { id } = params;
@@ -38,20 +39,9 @@ export const GET: APIRoute = async ({ params, locals, request }) => {
       return new Response('Invalid appointment date', { status: 400 });
     }
     
-    const [startHours, startMinutes] = appointment.time.split(':').map(Number);
-    const endHours = appointment.endTime ? appointment.endTime.split(':').map(Number)[0] : startHours + 1;
-    const endMinutes = appointment.endTime ? appointment.endTime.split(':').map(Number)[1] : startMinutes;
-
-    const startDateTime = new Date(appointmentDate);
-    startDateTime.setHours(startHours, startMinutes, 0, 0);
-
-    const endDateTime = new Date(appointmentDate);
-    endDateTime.setHours(endHours, endMinutes, 0, 0);
-
-    // Determine base URL
-    const url = new URL(request.url);
-    const baseUrl = `${url.protocol}//${url.host}`;
-    const appointmentUrl = `${baseUrl}/termin/${id}`;
+    const startDateTime = createBerlinDate(toISODateString(appointmentDate), appointment.time);
+    const endDateTime = new Date(startDateTime.getTime() + (settings.appointmentDurationMinutes ?? 30) * 60_000);
+    const appointmentUrl = getAppointmentUrl(id, locals.runtime?.env, new URL(request.url).origin);
     const location = `${settings.eventLocation}, ${settings.eventHall}`;
 
     // Create ICS

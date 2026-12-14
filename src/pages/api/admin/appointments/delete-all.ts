@@ -1,3 +1,4 @@
+import { releaseBooking } from '../../../../lib/booking-capacity';
 import type { APIRoute } from 'astro';
 import { createAuditLog } from '../audit-log';
 import type { Appointment } from '../../../../types/appointments';
@@ -28,6 +29,9 @@ export const POST: APIRoute = async ({ locals }) => {
         headers: { 'Content-Type': 'application/json' },
       });
     }
+
+    const bookingsDb = locals.runtime?.env?.BOOKINGS_DB;
+    if (!bookingsDb) return Response.json({ message: 'Buchungen sind vorübergehend nicht verfügbar.' }, { status: 503 });
 
     console.log('🗑️ Starting delete all appointments with full KV cleanup...');
 
@@ -126,6 +130,7 @@ export const POST: APIRoute = async ({ locals }) => {
     for (const key of keys.keys) {
       try {
         await KV.delete(key.name);
+        await releaseBooking(bookingsDb, key.name.slice(APPOINTMENTS_PREFIX.length));
         deleteCount++;
       } catch (error) {
         console.error(`❌ Error deleting ${key.name}:`, error);

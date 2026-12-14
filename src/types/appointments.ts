@@ -20,6 +20,7 @@ export interface Appointment {
   status: AppointmentStatus;
   createdAt: string;
   updatedAt?: string;
+  checkedInAt?: string;
 }
 
 export interface TimeSlot {
