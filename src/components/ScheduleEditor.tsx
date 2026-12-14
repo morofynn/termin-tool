@@ -6,7 +6,8 @@ import { baseUrl } from '../lib/base-url';
 import { addDays, toISODateString } from '../lib/date-utils';
 import { formatScheduleDay, scheduleDraftSchema, scheduleIssue, type ScheduleDay, type ScheduleDayDraft, type ScheduleSlot } from '../lib/event-schedule';
 
-const fieldClass = 'block min-h-11 w-full min-w-0 rounded-lg border border-slate-300 bg-white px-2.5 text-sm text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600';
+const fieldClass = 'block h-10 w-full min-w-0 rounded-lg border border-gray-300 bg-white px-2 py-0 text-sm tabular-nums text-gray-900 outline-offset-2 focus-visible:outline-2 focus-visible:outline-indigo-600 [&::-webkit-date-and-time-value]:text-left [&::-webkit-datetime-edit]:p-0';
+const slotGrid = 'grid grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,0.8fr)_2.5rem] items-center gap-2 px-2.5 sm:gap-3 sm:px-3';
 const secondary = 'min-h-10 rounded-lg border border-gray-200 bg-white text-gray-800 shadow-none hover:bg-gray-50';
 const defaultSlot = { time: '10:00', duration: 30, capacity: 1 };
 
@@ -141,15 +142,15 @@ export function ScheduleEditor({ onDirtyChange }: { onDirtyChange: (dirty: boole
                 </div>
                 <div id={`schedule-slots-${index}`} hidden={!isExpanded}>
                   <div className="p-3 sm:p-4">
-                    <div className="flex flex-wrap items-end justify-between gap-3">
+                    <div className="flex flex-wrap items-end justify-between gap-x-3 gap-y-2">
                       <label className="block text-xs font-medium text-gray-700">Datum
-                        <input type="date" className={`mt-1 ${fieldClass}`} value={day.date}
+                        <input type="date" className={`mt-1 max-w-40 ${fieldClass}`} value={day.date}
                           onChange={event => updateDay(index, { date: event.target.value })} />
                       </label>
                       <div className="flex items-center gap-1">
                         <Button variant="ghost" size="sm" className="rounded-lg text-gray-700 hover:bg-gray-100"
                           onClick={() => addDay(day)}><Copy /> Tag kopieren</Button>
-                        <Button variant="ghost" size="sm" className="rounded-lg text-gray-700 hover:bg-red-50"
+                        <Button variant="ghost" size="sm" className="rounded-lg text-gray-700! hover:bg-red-50"
                           disabled={days.length === 1}
                           onClick={() => {
                             setDays(days.filter((_, i) => i !== index));
@@ -159,26 +160,31 @@ export function ScheduleEditor({ onDirtyChange }: { onDirtyChange: (dirty: boole
                           }}><Trash2 /> Tag entfernen</Button>
                       </div>
                     </div>
-                    <div className="mt-4 divide-y divide-slate-100 border-t border-slate-100">
-                      {day.slots.map((slot, n) => (
-                        <div key={n} className="grid grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)_auto] items-end gap-2 py-2 sm:max-w-xl">
-                          <label className="block text-xs font-medium text-slate-700">Beginn
-                            <input type="time" className={fieldClass} value={slot.time}
+                    <div className="mt-3 overflow-hidden rounded-xl border border-gray-200">
+                      <div className={`${slotGrid} bg-gray-50 py-2 text-xs font-semibold text-gray-700`} aria-hidden="true">
+                        <span>Beginn</span>
+                        <span>Dauer (Min.)</span>
+                        <span>Plätze</span>
+                        <span />
+                      </div>
+                      <div className="divide-y divide-gray-100 border-t border-gray-200">
+                        {day.slots.map((slot, n) => (
+                          <div key={n} className={`${slotGrid} py-1.5`}>
+                            <input type="time" aria-label={`Beginn des Zeitfensters ${n + 1}`}
+                              className={fieldClass} value={slot.time}
                               onChange={event => updateSlot(index, n, { time: event.target.value })} />
-                          </label>
-                          <label className="block text-xs font-medium text-slate-700">Dauer (Min.)
-                            <input type="number" min="1" max="720" className={fieldClass} value={slot.duration || ''}
+                            <input type="number" min="1" max="720" aria-label={`Dauer in Minuten für Zeitfenster ${n + 1}`}
+                              className={fieldClass} value={slot.duration || ''}
                               onChange={event => updateSlot(index, n, { duration: Number(event.target.value) })} />
-                          </label>
-                          <label className="block text-xs font-medium text-slate-700">Plätze
-                            <input type="number" min="1" max="100" className={fieldClass} value={slot.capacity || ''}
+                            <input type="number" min="1" max="100" aria-label={`Plätze für Zeitfenster ${n + 1}`}
+                              className={fieldClass} value={slot.capacity || ''}
                               onChange={event => updateSlot(index, n, { capacity: Number(event.target.value) })} />
-                          </label>
-                          <Button variant="outline" size="icon" className={secondary} disabled={day.slots.length === 1}
-                            aria-label={`Zeitfenster ${slot.time} entfernen`}
-                            onClick={() => updateDay(index, { slots: day.slots.filter((_, i) => i !== n) })}><Trash2 /></Button>
-                        </div>
-                      ))}
+                            <Button variant="ghost" size="icon" className="size-10 rounded-lg text-gray-600! hover:bg-red-50"
+                              disabled={day.slots.length === 1} aria-label={`Zeitfenster ${slot.time} entfernen`}
+                              onClick={() => updateDay(index, { slots: day.slots.filter((_, i) => i !== n) })}><Trash2 /></Button>
+                          </div>
+                        ))}
+                      </div>
                     </div>
                     <Button variant="outline" className={`mt-2 ${secondary}`} onClick={() => {
                       const last = day.slots.at(-1) ?? defaultSlot;

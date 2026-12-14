@@ -749,7 +749,7 @@ export default function AppointmentScheduler() {
                                 {active && <motion.span layoutId="activeTab" aria-hidden="true"
                                   transition={{ type: 'spring', stiffness: 260, damping: 20, mass: 0.8 }}
                                   style={{
-                                    position: 'absolute', inset: 0, borderRadius: '0.5rem',
+                                    position: 'absolute', inset: 0, clipPath: 'inset(0 round 0.5rem)',
                                     backgroundColor: ACCENT_COLOR, boxShadow: '0 1px 2px rgb(0 0 0 / 0.05)',
                                   }} />}
                                 <span style={{ position: 'relative', color: active ? '#fff' : '#000' }}>{DAYS[day]}</span>
