@@ -4,12 +4,20 @@
  * Update this file when releasing a new version.
  */
 
-export const VERSION = '1.2.0';
+export const VERSION = '1.2.1';
 export const APP_VERSION = VERSION; // Alias für Kompatibilität
 export const VERSION_DATE = '2026-12-14';
 export const CHANGELOG = [
   {
     version: VERSION,
+    date: VERSION_DATE,
+    changes: [
+      'Heller Umbuchungsdialog mit Messetagen und kompaktem Raster für freie Uhrzeiten.',
+      'Team-Übersicht als eigene Dashboard-Ansicht mit Tageskennzahlen, Suche und Check-in.',
+    ],
+  },
+  {
+    version: '1.2.0',
     date: VERSION_DATE,
     changes: [
       'Termine über den Bestätigungslink umbuchen.',

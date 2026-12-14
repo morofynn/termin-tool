@@ -68,12 +68,14 @@ export function ChangelogDialog({ children, className, onOpen, hasSeenChangelog:
         </DialogHeader>
         <ScrollArea className="h-[60vh] pr-4">
           <div className="space-y-6">
-            <div className="border-l-2 border-blue-500 pl-4">
-              <h3 className="mb-2 font-semibold text-lg">Version {APP_VERSION}</h3>
-              <ul className="list-inside list-disc space-y-1 text-sm text-gray-700">
-                {CHANGELOG[0].changes.map(change => <li key={change}>{change}</li>)}
-              </ul>
-            </div>
+            {CHANGELOG.slice(0, 2).map(release => (
+              <div key={release.version} className="border-l-2 border-blue-500 pl-4">
+                <h3 className="mb-2 font-semibold text-lg">Version {release.version}</h3>
+                <ul className="list-inside list-disc space-y-1 text-sm text-gray-700">
+                  {release.changes.map(change => <li key={change}>{change}</li>)}
+                </ul>
+              </div>
+            ))}
             {/* Version 1.1 */}
             <div className="border-l-2 border-blue-500 pl-4 relative">
               {/* Indicator für neuen Changelog-Eintrag */}

@@ -1,3 +1,4 @@
+import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui/tabs';
 import { TeamOverview } from './TeamOverview';
 import { useState, useEffect } from 'react';
 import {
@@ -137,7 +138,6 @@ const calculateUnseenCount = (appointments: Appointment[], seenMap: Map<string, 
 };
 
 export default function AdminAppointments() {
-  const [teamOpen, setTeamOpen] = useState(false);
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -547,9 +547,19 @@ export default function AdminAppointments() {
         </div>
       </div>
 
-      <div className="mb-4"><Button variant="outline" onClick={() => setTeamOpen(true)}>Team-Übersicht</Button></div>
-      <TeamOverview open={teamOpen} onOpenChange={setTeamOpen} appointments={appointments} refresh={fetchAppointments} />
-
+      <Tabs defaultValue="appointments" className="gap-4">
+        <TabsList aria-label="Ansicht der Terminverwaltung" className="grid h-auto w-full max-w-sm grid-cols-[repeat(2,minmax(0,1fr))] rounded-xl border border-slate-200 bg-slate-100 p-1">
+          <TabsTrigger value="appointments" className="min-h-10 rounded-lg px-2 text-slate-700 data-[state=active]:bg-white data-[state=active]:text-blue-800">
+            Alle Termine
+          </TabsTrigger>
+          <TabsTrigger value="team" className="min-h-10 rounded-lg px-2 text-slate-700 data-[state=active]:bg-white data-[state=active]:text-blue-800">
+            Team-Übersicht
+          </TabsTrigger>
+        </TabsList>
+        <TabsContent value="team">
+          <TeamOverview appointments={appointments} refresh={fetchAppointments} loading={loading} error={error} />
+        </TabsContent>
+        <TabsContent value="appointments">
       {/* Filter & Search */}
       <Card className="mb-4 sm:mb-6 shadow-md">
         <CardContent className="p-3 sm:p-4">
@@ -884,6 +894,9 @@ export default function AdminAppointments() {
           ))}
         </div>
       )}
+
+        </TabsContent>
+      </Tabs>
 
       {/* Footer mit Version Badge */}
       <div className="mt-8 pt-6 border-t border-gray-200">

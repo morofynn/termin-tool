@@ -1,6 +1,6 @@
 import { RescheduleAppointment } from './RescheduleAppointment';
 import { createBerlinDate, toISODateString } from '../lib/date-utils';
-import { getEventName } from '../lib/event-config';
+import { getEventDateISO, getEventName } from '../lib/event-config';
 import { getDayName } from '../lib/event-config';
 import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
@@ -61,6 +61,9 @@ interface AppSettings {
   eventLocation: string;
   eventHall: string;
   eventYear?: number;
+  eventDateFriday?: string;
+  eventDateSaturday?: string;
+  eventDateSunday?: string;
   appointmentDurationMinutes?: number;
 }
 
@@ -128,6 +131,9 @@ export default function AppointmentDetail({ appointmentId }: { appointmentId: st
           eventLocation: data.settings.eventLocation || DEFAULT_SETTINGS.eventLocation,
           eventHall: data.settings.eventHall || DEFAULT_SETTINGS.eventHall,
           eventYear: data.settings.eventYear,
+          eventDateFriday: data.settings.eventDateFriday,
+          eventDateSaturday: data.settings.eventDateSaturday,
+          eventDateSunday: data.settings.eventDateSunday,
           appointmentDurationMinutes: data.settings.appointmentDurationMinutes,
         });
       }
@@ -420,7 +426,12 @@ export default function AppointmentDetail({ appointmentId }: { appointmentId: st
             {appointment.status !== 'cancelled' && (
               <div className="mb-6 flex flex-wrap items-center gap-3">
                 {start.getTime() > Date.now() && <RescheduleAppointment id={appointment.id}
-                  currentKey={`${appointment.day}-${appointment.time}`} onChanged={fetchAppointment} />}
+                  currentKey={`${appointment.day}-${appointment.time}`}
+                  dates={{
+                    friday: getEventDateISO('friday', settings).split('-').slice(1).reverse().join('.') + '.',
+                    saturday: getEventDateISO('saturday', settings).split('-').slice(1).reverse().join('.') + '.',
+                    sunday: getEventDateISO('sunday', settings).split('-').slice(1).reverse().join('.') + '.',
+                  }} onChanged={fetchAppointment} />}
                 {appointment.status === 'confirmed' && (
                   <Button asChild variant="outline"><a href={`${baseUrl}/api/appointment/${appointment.id}/download-ics`}>
                     Zum Kalender hinzufügen
