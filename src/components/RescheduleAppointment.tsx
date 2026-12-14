@@ -70,6 +70,7 @@ export function RescheduleAppointment({ id, currentKey, dates, onChanged }: {
     times: availableTimes(date),
   }));
   const times = daysWithTimes.find(item => item.date === day)?.times ?? [];
+  const canConfirm = Boolean(selected && times.includes(selected) && !loading && !saving);
 
   return <>
     <Dialog open={open} onOpenChange={next => {
@@ -137,8 +138,8 @@ export function RescheduleAppointment({ id, currentKey, dates, onChanged }: {
           <DialogClose asChild>
             <Button disabled={saving} variant="outline" className="min-h-11 border-slate-200 bg-white text-slate-800 hover:bg-slate-50 hover:text-slate-900">Abbrechen</Button>
           </DialogClose>
-          <Button onClick={change} disabled={!selected || !times.includes(selected) || loading || saving}
-            className="min-h-11 bg-blue-700 text-white hover:bg-blue-800 disabled:bg-slate-200 disabled:text-slate-700 disabled:opacity-100">
+          <Button variant="outline" onClick={change} disabled={!canConfirm}
+            className={`min-h-11 ${canConfirm ? 'bg-blue-700 text-white hover:bg-blue-800' : 'bg-slate-200 text-slate-700 disabled:opacity-100'}`}>
             {saving ? 'Wird umgebucht …' : 'Umbuchung bestätigen'}
           </Button>
         </div>

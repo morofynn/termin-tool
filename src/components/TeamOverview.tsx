@@ -127,7 +127,7 @@ export function TeamOverview({ appointments, refresh, loading, error }: {
               {item.status === 'pending' ? 'Offene Anfrage' : item.checkedInAt ? 'Eingecheckt' : 'Bestätigt'}
             </span>
             {item.status === 'confirmed' && !item.checkedInAt && <Button variant="outline" disabled={Boolean(busy)}
-              className="min-h-10 rounded-lg border-slate-300 bg-white text-slate-900 hover:bg-blue-50 hover:text-blue-900"
+              className="min-h-10 rounded-lg border-slate-300 bg-white text-slate-900 hover:bg-slate-100 hover:text-slate-950"
               onClick={() => checkIn(item)}>Einchecken</Button>}
           </div>
         </li>)}
