@@ -4,12 +4,17 @@
  * Update this file when releasing a new version.
  */
 
-export const VERSION = '2.0.0';
+export const VERSION = '2.0.1';
 export const APP_VERSION = VERSION; // Alias für Kompatibilität
 export const VERSION_DATE = '2026-12-14';
 export const CHANGELOG = [
   {
     version: VERSION,
+    date: VERSION_DATE,
+    changes: ['Messetage und Zeitfenster direkt in der Event-Konfiguration der Einstellungen.'],
+  },
+  {
+    version: '2.0.0',
     date: VERSION_DATE,
     changes: [
       'Messekalender mit frei konfigurierbaren Tagen, Zeitfenstern, Dauer und Kapazität.',

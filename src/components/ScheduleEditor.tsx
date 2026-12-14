@@ -9,7 +9,7 @@ const fieldClass = 'block min-h-11 w-full min-w-0 rounded-lg border border-slate
 const secondary = 'min-h-11 rounded-lg border-slate-300 bg-white text-slate-900 hover:bg-slate-100';
 const defaultSlot = { time: '10:00', duration: 30, capacity: 1 };
 
-export function ScheduleEditor() {
+export function ScheduleEditor({ onDirtyChange }: { onDirtyChange: (dirty: boolean) => void }) {
   const [revision, setRevision] = useState<number>();
   const [days, setDays] = useState<ScheduleDayDraft[]>([]);
   const [expanded, setExpanded] = useState<number | null>(null);
@@ -39,6 +39,7 @@ export function ScheduleEditor() {
   function updateDay(index: number, patch: Partial<ScheduleDayDraft>) {
     setDays(current => current.map((day, i) => i === index ? { ...day, ...patch } : day));
     setPublished(false);
+    onDirtyChange(true);
   }
 
   function updateSlot(day: number, index: number, patch: Partial<ScheduleSlot>) {
@@ -51,6 +52,7 @@ export function ScheduleEditor() {
     setExpanded(days.length);
     setDays([...days, { date, enabled: true, slots: source?.slots.map(slot => ({ ...slot })) ?? [{ ...defaultSlot }] }]);
     setPublished(false);
+    onDirtyChange(true);
   }
 
   function showPreview() {
@@ -78,6 +80,7 @@ export function ScheduleEditor() {
       setDays(data.days);
       setPreview(false);
       setPublished(true);
+      onDirtyChange(false);
     } catch {
       setFeedback('Der Kalender konnte nicht veröffentlicht werden.');
     } finally {
@@ -85,10 +88,10 @@ export function ScheduleEditor() {
     }
   }
 
-  return <section aria-labelledby="schedule-heading" className="space-y-4 rounded-2xl bg-slate-50 p-3 text-slate-900 sm:p-5">
-    <div className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
-      <h2 id="schedule-heading" className="text-xl! font-semibold text-slate-900">Messekalender</h2>
-      <p className="mt-1 text-sm text-slate-600">Messetage, Uhrzeiten, Dauer und Plätze für die Terminbuchung.</p>
+  return <section aria-labelledby="schedule-heading" className="space-y-3 text-slate-900">
+    <div>
+      <h3 id="schedule-heading" className="text-base! font-semibold text-slate-900">Messetage und Zeitfenster</h3>
+      <p className="mt-1 text-sm text-slate-600">Uhrzeit, Dauer und Anzahl der Plätze je Zeitfenster. Kalenderänderungen werden über die Vorschau veröffentlicht.</p>
     </div>
     {feedback && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-900">{feedback}</p>}
     {published && <p role="status" className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-900">Der Messekalender ist veröffentlicht.</p>}
@@ -112,7 +115,7 @@ export function ScheduleEditor() {
           ))}
         </div> : days.map((day, index) => (
           <section key={index} aria-labelledby={`schedule-day-${index}`} className="min-w-0 rounded-xl border border-slate-200 bg-white p-4">
-            <h3 id={`schedule-day-${index}`} className="text-sm! font-semibold">Messetag {index + 1}</h3>
+            <h4 id={`schedule-day-${index}`} className="text-sm! font-semibold">Messetag {index + 1}</h4>
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <p className="text-sm text-slate-700">{day.slots.length} Zeitfenster</p>
               <Button variant="outline" className={secondary} aria-expanded={expanded === index}
@@ -131,7 +134,7 @@ export function ScheduleEditor() {
               </label>
               <Button variant="outline" className={secondary} onClick={() => addDay(day)}><Copy /> Tag kopieren</Button>
               <Button variant="outline" className={secondary} disabled={days.length === 1}
-                onClick={() => { setDays(days.filter((_, i) => i !== index)); setPublished(false); }}>
+                onClick={() => { setDays(days.filter((_, i) => i !== index)); setPublished(false); onDirtyChange(true); }}>
                 <Trash2 /> Tag entfernen
               </Button>
             </div>

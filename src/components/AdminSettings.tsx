@@ -1,3 +1,5 @@
+import { ScheduleEditor } from './ScheduleEditor';
+import { getEventName } from '../lib/event-config';
 import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import {
@@ -102,6 +104,7 @@ export default function AdminSettings({ isOpen, onClose }: AdminSettingsProps) {
   const [originalSettings, setOriginalSettings] = useState<Settings>(defaultSettings);
   const [loading, setLoading] = useState(false);
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'success' | 'error'>('idle');
+  const [scheduleDirty, setScheduleDirty] = useState(false);
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   const [showUnsavedWarning, setShowUnsavedWarning] = useState(false);
   const [systemStatus, setSystemStatus] = useState<SystemStatus | null>(null);
@@ -203,7 +206,7 @@ export default function AdminSettings({ isOpen, onClose }: AdminSettingsProps) {
   };
 
   const handleClose = () => {
-    if (hasUnsavedChanges) {
+    if (hasUnsavedChanges || scheduleDirty) {
       setShowUnsavedWarning(true);
     } else {
       onClose();
@@ -211,6 +214,7 @@ export default function AdminSettings({ isOpen, onClose }: AdminSettingsProps) {
   };
 
   const cancelChanges = () => {
+    setScheduleDirty(false);
     setSettings(originalSettings);
     setHasUnsavedChanges(false);
     setShowUnsavedWarning(false);
@@ -487,7 +491,7 @@ export default function AdminSettings({ isOpen, onClose }: AdminSettingsProps) {
             )}
 
             {/* Ungespeicherte Änderungen */}
-            {hasUnsavedChanges && (
+            {(hasUnsavedChanges || scheduleDirty) && (
               <motion.div
                 initial={{ opacity: 0, y: -10 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -632,7 +636,7 @@ export default function AdminSettings({ isOpen, onClose }: AdminSettingsProps) {
 
                 <Separator />
 
-                <p className="text-sm text-slate-600">Buchbare Tage, Termindauer und Plätze je Uhrzeit werden im Tab „Messekalender“ gepflegt.</p>
+                <p className="text-sm text-slate-600">Buchbare Tage, Dauer und Plätze je Uhrzeit finden Sie weiter unten unter „Event-Konfiguration“.</p>
 
                 <Separator />
 
@@ -691,7 +695,7 @@ export default function AdminSettings({ isOpen, onClose }: AdminSettingsProps) {
                     className="text-sm"
                   />
                   <p className="text-xs text-gray-600">
-                    Z.B. "OPTI" wird mit dem Jahr kombiniert zu "OPTI 26"
+                    Name der Veranstaltung
                   </p>
                 </div>
 
@@ -707,10 +711,12 @@ export default function AdminSettings({ isOpen, onClose }: AdminSettingsProps) {
                     className="text-sm"
                   />
                   <p className="text-xs text-gray-600">
-                    Wird für die Anzeige verwendet (z.B. "OPTI 26")
+                    Anzeige: {getEventName(settings)}
                   </p>
                 </div>
 
+                <Separator />
+                <ScheduleEditor onDirtyChange={setScheduleDirty} />
                 <Separator />
 
                 <div className="flex items-center justify-between py-1">
@@ -729,7 +735,7 @@ export default function AdminSettings({ isOpen, onClose }: AdminSettingsProps) {
                 {!settings.eventEnded && (
                   <div className="p-2.5 bg-blue-50 border border-blue-200 rounded-lg text-xs text-blue-900">
                     <InfoIcon className="h-3.5 w-3.5 inline mr-1.5" />
-                    Event endet automatisch am Sonntag um 23:59 Uhr
+                    Das Event endet automatisch nach dem letzten buchbaren Messetag um 23:59 Uhr (Münchner Zeit).
                   </div>
                 )}
 
@@ -1125,7 +1131,7 @@ export default function AdminSettings({ isOpen, onClose }: AdminSettingsProps) {
         <div className="flex-shrink-0 bg-white border-t border-gray-200 px-4 sm:px-6 py-4 shadow-[0_-4px_12px_rgba(0,0,0,0.08)]">
           <div className="flex gap-3">
             <Button
-              onClick={cancelChanges}
+              onClick={handleClose}
               variant="outline"
               size="lg"
               className="flex-1 rounded-xl text-gray-900"

@@ -68,7 +68,7 @@ export function ChangelogDialog({ children, className, onOpen, hasSeenChangelog:
         </DialogHeader>
         <ScrollArea className="h-[60vh] pr-4">
           <div className="space-y-6">
-            {CHANGELOG.slice(0, 3).map(release => (
+            {CHANGELOG.slice(0, 4).map(release => (
               <div key={release.version} className="border-l-2 border-blue-500 pl-4">
                 <h3 className="mb-2 font-semibold text-lg">Version {release.version}</h3>
                 <ul className="list-inside list-disc space-y-1 text-sm text-gray-700">

@@ -37,7 +37,7 @@ export function getEventConfig(settings?: Partial<Settings>) {
 
   return {
     year,
-    name: `OPTI ${year.toString().slice(-2)}`,
+    name: `${settings?.eventName?.trim() || 'OPTI'} ${year.toString().slice(-2)}`,
     dates: {
       friday,
       saturday,

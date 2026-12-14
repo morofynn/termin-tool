@@ -262,8 +262,9 @@ export default function AppointmentScheduler() {
   const isDayFullyBooked = (day: DayKey) => availabilityLoaded &&
     scheduleById[day].slots.every(slot => !getSlotStatus(day, slot.time).available);
   const isDayDisabled = (day: DayKey) => !scheduleById[day].enabled;
-  const scheduleEnded = schedule.length > 0 &&
-    schedule.every(day => day.date < toISODateString(new Date()));
+  const bookableDays = schedule.filter(day => day.enabled);
+  const scheduleEnded = bookableDays.length > 0 &&
+    bookableDays.every(day => day.date < toISODateString(new Date()));
 
   if (!mounted) {
     return (

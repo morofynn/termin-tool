@@ -62,6 +62,7 @@ interface AppSettings {
   eventLocation: string;
   eventHall: string;
   eventYear?: number;
+  eventName?: string;
   eventDateFriday?: string;
   eventDateSaturday?: string;
   eventDateSunday?: string;
@@ -126,6 +127,7 @@ export default function AppointmentDetail({ appointmentId }: { appointmentId: st
           eventLocation: data.settings.eventLocation || DEFAULT_SETTINGS.eventLocation,
           eventHall: data.settings.eventHall || DEFAULT_SETTINGS.eventHall,
           eventYear: data.settings.eventYear,
+          eventName: data.settings.eventName,
           eventDateFriday: data.settings.eventDateFriday,
           eventDateSaturday: data.settings.eventDateSaturday,
           eventDateSunday: data.settings.eventDateSunday,
