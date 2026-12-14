@@ -720,14 +720,44 @@ export default function AppointmentScheduler() {
                       setSelectedDay(day);
                       setSelectedTime('');
                     }}>
-                      <TabsList aria-label="Messetag" className="h-auto w-full flex-wrap justify-start gap-1 rounded-xl bg-slate-100 p-1 text-slate-900">
-                        {dayOrder.map(day => (
-                          <TabsTrigger key={day} value={day}
-                            className="min-h-11 flex-none rounded-lg px-3 text-slate-700 data-[state=active]:border-blue-300 data-[state=active]:bg-white data-[state=active]:text-indigo-900">
-                            {DAYS[day]}
-                          </TabsTrigger>
-                        ))}
-                      </TabsList>
+                      {dayOrder.length > 0 && (
+                        <TabsList aria-label="Messetag" style={{
+                          display: 'grid',
+                          gridTemplateColumns: `repeat(${Math.min(dayOrder.length, 3)}, minmax(0, 1fr))`,
+                          width: '100%',
+                          height: 'auto',
+                          gap: 'clamp(0.25rem, 1vw, 0.375rem)',
+                          padding: 'clamp(0.25rem, 1vw, 0.375rem)',
+                          background: '#f3f4f6',
+                          borderRadius: '0.75rem',
+                          isolation: 'isolate',
+                        }}>
+                          {dayOrder.map(day => {
+                            const active = selectedDay === day;
+                            return (
+                              <TabsTrigger key={day} value={day} style={{
+                                position: 'relative',
+                                background: 'transparent',
+                                boxShadow: 'none',
+                                border: 'none',
+                                whiteSpace: 'normal',
+                                borderRadius: '0.5rem',
+                                fontWeight: 500,
+                                fontSize: 'clamp(0.75rem, 2.5vw, 0.875rem)',
+                                padding: 'clamp(0.5rem, 2vw, 0.625rem)',
+                              }}>
+                                {active && <motion.span layoutId="activeTab" aria-hidden="true"
+                                  transition={{ type: 'spring', stiffness: 260, damping: 20, mass: 0.8 }}
+                                  style={{
+                                    position: 'absolute', inset: 0, borderRadius: '0.5rem',
+                                    backgroundColor: ACCENT_COLOR, boxShadow: '0 1px 2px rgb(0 0 0 / 0.05)',
+                                  }} />}
+                                <span style={{ position: 'relative', color: active ? '#fff' : '#000' }}>{DAYS[day]}</span>
+                              </TabsTrigger>
+                            );
+                          })}
+                        </TabsList>
+                      )}
                       {!dayOrder.length && <p role="status" className="p-3 text-sm text-slate-600">
                         {availabilityLoaded ? 'Derzeit sind keine Messetage buchbar.' : 'Messetage werden geladen …'}
                       </p>}
@@ -805,7 +835,7 @@ export default function AppointmentScheduler() {
                             <div
                               style={{
                                 display: 'grid',
-                                gridTemplateColumns: 'repeat(auto-fit, minmax(64px, 1fr))',
+                                gridTemplateColumns: 'repeat(5, minmax(0, 1fr))',
                                 gap: 'clamp(0.375rem, 1.5vw, 0.5rem)'
                               }}
                             >

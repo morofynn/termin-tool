@@ -4,12 +4,20 @@
  * Update this file when releasing a new version.
  */
 
-export const VERSION = '2.0.1';
+export const VERSION = '2.0.2';
 export const APP_VERSION = VERSION; // Alias für Kompatibilität
 export const VERSION_DATE = '2026-12-14';
 export const CHANGELOG = [
   {
     version: VERSION,
+    date: VERSION_DATE,
+    changes: [
+      'Kompakte Messetage mit Buchbar-Schalter und ausklappbarer Bearbeitung in der Event-Konfiguration.',
+      'Buchungsansicht wieder mit blauer Tagesauswahl und fünf Uhrzeiten pro Reihe.',
+    ],
+  },
+  {
+    version: '2.0.1',
     date: VERSION_DATE,
     changes: ['Messetage und Zeitfenster direkt in der Event-Konfiguration der Einstellungen.'],
   },

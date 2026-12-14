@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
-import { CalendarDays, Copy, Plus, Trash2 } from 'lucide-react';
+import { CalendarDays, ChevronDown, Copy, Plus, Trash2 } from 'lucide-react';
 import { Button } from './ui/button';
+import { Switch } from './ui/switch';
 import { baseUrl } from '../lib/base-url';
 import { addDays, toISODateString } from '../lib/date-utils';
 import { formatScheduleDay, scheduleDraftSchema, scheduleIssue, type ScheduleDay, type ScheduleDayDraft, type ScheduleSlot } from '../lib/event-schedule';
 
 const fieldClass = 'block min-h-11 w-full min-w-0 rounded-lg border border-slate-300 bg-white px-2.5 text-sm text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600';
-const secondary = 'min-h-11 rounded-lg border-slate-300 bg-white text-slate-900 hover:bg-slate-100';
+const secondary = 'min-h-10 rounded-lg border border-gray-200 bg-white text-gray-800 shadow-none hover:bg-gray-50';
 const defaultSlot = { time: '10:00', duration: 30, capacity: 1 };
 
 export function ScheduleEditor({ onDirtyChange }: { onDirtyChange: (dirty: boolean) => void }) {
@@ -91,7 +92,7 @@ export function ScheduleEditor({ onDirtyChange }: { onDirtyChange: (dirty: boole
   return <section aria-labelledby="schedule-heading" className="space-y-3 text-slate-900">
     <div>
       <h3 id="schedule-heading" className="text-base! font-semibold text-slate-900">Messetage und Zeitfenster</h3>
-      <p className="mt-1 text-sm text-slate-600">Uhrzeit, Dauer und Anzahl der Plätze je Zeitfenster. Kalenderänderungen werden über die Vorschau veröffentlicht.</p>
+      <p className="mt-1 text-sm text-slate-600">Beginn, Dauer und Plätze pro Zeitfenster festlegen.</p>
     </div>
     {feedback && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-900">{feedback}</p>}
     {published && <p role="status" className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-900">Der Messekalender ist veröffentlicht.</p>}
@@ -113,64 +114,86 @@ export function ScheduleEditor({ onDirtyChange }: { onDirtyChange: (dirty: boole
               </ul>
             </div>
           ))}
-        </div> : days.map((day, index) => (
-          <section key={index} aria-labelledby={`schedule-day-${index}`} className="min-w-0 rounded-xl border border-slate-200 bg-white p-4">
-            <h4 id={`schedule-day-${index}`} className="text-sm! font-semibold">Messetag {index + 1}</h4>
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <p className="text-sm text-slate-700">{day.slots.length} Zeitfenster</p>
-              <Button variant="outline" className={secondary} aria-expanded={expanded === index}
-                aria-controls={`schedule-slots-${index}`} onClick={() => setExpanded(expanded === index ? null : index)}>
-                {expanded === index ? 'Zeiten einklappen' : 'Zeiten bearbeiten'}
-              </Button>
-            </div>
-            <div className="flex flex-wrap items-end gap-3">
-              <label className="block text-sm font-medium">Datum
-                <input type="date" className={fieldClass} value={day.date}
-                  onChange={event => updateDay(index, { date: event.target.value })} />
-              </label>
-              <label className="flex! min-h-11 items-center gap-2 text-sm font-medium">
-                <input type="checkbox" checked={day.enabled} onChange={event => updateDay(index, { enabled: event.target.checked })} />
-                Buchbar
-              </label>
-              <Button variant="outline" className={secondary} onClick={() => addDay(day)}><Copy /> Tag kopieren</Button>
-              <Button variant="outline" className={secondary} disabled={days.length === 1}
-                onClick={() => { setDays(days.filter((_, i) => i !== index)); setPublished(false); onDirtyChange(true); }}>
-                <Trash2 /> Tag entfernen
-              </Button>
-            </div>
-            <div id={`schedule-slots-${index}`} hidden={expanded !== index}>
-            <div className="mt-4 divide-y divide-slate-100 border-t border-slate-100">
-              {day.slots.map((slot, n) => (
-                <div key={n} className="grid grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)_auto] items-end gap-2 py-2 sm:max-w-xl">
-                  <label className="block text-xs font-medium text-slate-700">Beginn
-                    <input type="time" className={fieldClass} value={slot.time}
-                      onChange={event => updateSlot(index, n, { time: event.target.value })} />
-                  </label>
-                  <label className="block text-xs font-medium text-slate-700">Dauer (Min.)
-                    <input type="number" min="1" max="720" className={fieldClass} value={slot.duration || ''}
-                      onChange={event => updateSlot(index, n, { duration: Number(event.target.value) })} />
-                  </label>
-                  <label className="block text-xs font-medium text-slate-700">Plätze
-                    <input type="number" min="1" max="100" className={fieldClass} value={slot.capacity || ''}
-                      onChange={event => updateSlot(index, n, { capacity: Number(event.target.value) })} />
-                  </label>
-                  <Button variant="outline" size="icon" className={secondary} disabled={day.slots.length === 1}
-                    aria-label={`Zeitfenster ${slot.time} entfernen`}
-                    onClick={() => updateDay(index, { slots: day.slots.filter((_, i) => i !== n) })}><Trash2 /></Button>
+        </div> : <div className="divide-y divide-gray-200 overflow-hidden rounded-xl border border-gray-200 bg-white">
+          {days.map((day, index) => {
+            const isExpanded = expanded === index;
+            const dateLabel = day.date ? `${formatScheduleDay(day.date, 'long')} ${day.date.slice(0, 4)}` : 'Datum auswählen';
+            return (
+              <section key={index} aria-label={dateLabel}>
+                <div className="flex items-center gap-2 bg-gray-50 px-3 py-1.5 sm:px-4">
+                  <button type="button" className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-lg text-left outline-offset-2 focus-visible:outline-2 focus-visible:outline-indigo-600"
+                    aria-expanded={isExpanded} aria-controls={`schedule-slots-${index}`}
+                    onClick={() => setExpanded(isExpanded ? null : index)}>
+                    <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-indigo-600">
+                      <CalendarDays className="size-4" aria-hidden="true" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm font-semibold text-gray-900">{dateLabel}</span>
+                      <span className="block text-xs text-gray-600">{day.slots.length} Zeitfenster</span>
+                    </span>
+                    <ChevronDown className={`size-4 shrink-0 text-gray-500 transition-transform ${isExpanded ? 'rotate-180' : ''}`} aria-hidden="true" />
+                  </button>
+                  <div className="flex shrink-0 items-center gap-2 border-l border-gray-200 pl-2 sm:pl-3">
+                    <label htmlFor={`schedule-enabled-${index}`} className="mb-0! hidden text-xs font-medium text-gray-700 sm:inline">Buchbar</label>
+                    <Switch id={`schedule-enabled-${index}`} aria-label={`Buchbar am ${dateLabel}`} checked={day.enabled}
+                      onCheckedChange={enabled => updateDay(index, { enabled })} />
+                  </div>
                 </div>
-              ))}
-            </div>
-            <Button variant="outline" className={`mt-2 ${secondary}`} onClick={() => {
-              const last = day.slots.at(-1) ?? defaultSlot;
-              const [h, m] = last.time.split(':').map(Number);
-              const minute = (h * 60 + m + last.duration) % 1440;
-              const time = Number.isFinite(minute)
-                ? `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}` : '10:00';
-              updateDay(index, { slots: [...day.slots, { ...last, time }] });
-            }}><Plus /> Zeitfenster hinzufügen</Button>
-            </div>
-          </section>
-        ))}
+                <div id={`schedule-slots-${index}`} hidden={!isExpanded}>
+                  <div className="p-3 sm:p-4">
+                    <div className="flex flex-wrap items-end justify-between gap-3">
+                      <label className="block text-xs font-medium text-gray-700">Datum
+                        <input type="date" className={`mt-1 ${fieldClass}`} value={day.date}
+                          onChange={event => updateDay(index, { date: event.target.value })} />
+                      </label>
+                      <div className="flex items-center gap-1">
+                        <Button variant="ghost" size="sm" className="rounded-lg text-gray-700 hover:bg-gray-100"
+                          onClick={() => addDay(day)}><Copy /> Tag kopieren</Button>
+                        <Button variant="ghost" size="sm" className="rounded-lg text-gray-700 hover:bg-red-50"
+                          disabled={days.length === 1}
+                          onClick={() => {
+                            setDays(days.filter((_, i) => i !== index));
+                            setExpanded(null);
+                            setPublished(false);
+                            onDirtyChange(true);
+                          }}><Trash2 /> Tag entfernen</Button>
+                      </div>
+                    </div>
+                    <div className="mt-4 divide-y divide-slate-100 border-t border-slate-100">
+                      {day.slots.map((slot, n) => (
+                        <div key={n} className="grid grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)_auto] items-end gap-2 py-2 sm:max-w-xl">
+                          <label className="block text-xs font-medium text-slate-700">Beginn
+                            <input type="time" className={fieldClass} value={slot.time}
+                              onChange={event => updateSlot(index, n, { time: event.target.value })} />
+                          </label>
+                          <label className="block text-xs font-medium text-slate-700">Dauer (Min.)
+                            <input type="number" min="1" max="720" className={fieldClass} value={slot.duration || ''}
+                              onChange={event => updateSlot(index, n, { duration: Number(event.target.value) })} />
+                          </label>
+                          <label className="block text-xs font-medium text-slate-700">Plätze
+                            <input type="number" min="1" max="100" className={fieldClass} value={slot.capacity || ''}
+                              onChange={event => updateSlot(index, n, { capacity: Number(event.target.value) })} />
+                          </label>
+                          <Button variant="outline" size="icon" className={secondary} disabled={day.slots.length === 1}
+                            aria-label={`Zeitfenster ${slot.time} entfernen`}
+                            onClick={() => updateDay(index, { slots: day.slots.filter((_, i) => i !== n) })}><Trash2 /></Button>
+                        </div>
+                      ))}
+                    </div>
+                    <Button variant="outline" className={`mt-2 ${secondary}`} onClick={() => {
+                      const last = day.slots.at(-1) ?? defaultSlot;
+                      const [h, m] = last.time.split(':').map(Number);
+                      const minute = (h * 60 + m + last.duration) % 1440;
+                      const time = Number.isFinite(minute)
+                        ? `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}` : '10:00';
+                      updateDay(index, { slots: [...day.slots, { ...last, time }] });
+                    }}><Plus /> Zeitfenster hinzufügen</Button>
+                  </div>
+                </div>
+              </section>
+            );
+          })}
+        </div>}
         <div className="flex flex-wrap gap-2">
           {preview ? <>
             <Button variant="outline" className={secondary} disabled={busy} onClick={() => setPreview(false)}>Weiter bearbeiten</Button>
