@@ -11,7 +11,7 @@ import type { DayKey, Appointment } from '../types/appointments';
  * Generiert den Slot-Key für KV Store
  * Format: slot:{day}:{time}:{dateKey}
  */
-export function generateSlotKey(day: DayKey, time: string, dateKey: string): string {
+export function generateSlotKey(day: string, time: string, dateKey: string): string {
   return `slot:${day}:${time}:${dateKey}`;
 }
 

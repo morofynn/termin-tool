@@ -8,7 +8,8 @@ export type DayKey = 'friday' | 'saturday' | 'sunday';
 
 export interface Appointment {
   id: string;
-  day: DayKey;
+  day: DayKey | `${number}-${number}-${number}`;
+  durationMinutes?: number;
   time: string;
   name: string;
   company?: string;

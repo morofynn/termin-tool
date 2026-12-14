@@ -68,7 +68,7 @@ export function ChangelogDialog({ children, className, onOpen, hasSeenChangelog:
         </DialogHeader>
         <ScrollArea className="h-[60vh] pr-4">
           <div className="space-y-6">
-            {CHANGELOG.slice(0, 2).map(release => (
+            {CHANGELOG.slice(0, 3).map(release => (
               <div key={release.version} className="border-l-2 border-blue-500 pl-4">
                 <h3 className="mb-2 font-semibold text-lg">Version {release.version}</h3>
                 <ul className="list-inside list-disc space-y-1 text-sm text-gray-700">
@@ -185,24 +185,6 @@ export function ChangelogDialog({ children, className, onOpen, hasSeenChangelog:
               </div>
             </Collapsible>
 
-            {/* Version 2.0 - GEPLANT FÜR 2026 */}
-            <div className="border-l-2 border-gray-300 pl-4 opacity-50">
-              <div className="flex items-center gap-2 mb-2">
-                <h3 className="font-semibold text-lg">Version 2.0</h3>
-                <Badge variant="outline">Geplant</Badge>
-              </div>
-              <div className="space-y-2">
-                <div>
-                  <h4 className="font-medium text-sm mb-1">Geplante Features</h4>
-                  <ul className="text-sm space-y-1 text-gray-700 list-disc list-inside">
-                    <li>Frei definierbare Zeit-Slots (nicht nur halbstündlich)</li>
-                    <li>Frei definierbare Anzahl an Zeit-Slots pro Tag</li>
-                    <li>Beliebige Veranstaltungstage (auch werktags)</li>
-                    <li>Benutzerfeedback-System Integration</li>
-                  </ul>
-                </div>
-              </div>
-            </div>
           </div>
         </ScrollArea>
       </DialogContent>

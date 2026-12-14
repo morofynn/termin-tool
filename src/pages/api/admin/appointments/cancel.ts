@@ -7,7 +7,7 @@ import type { Appointment, Settings, DayKey } from '../../../../types/appointmen
 import { getAppointmentUrl } from '../../../../lib/url-utils';
 import { getSettings, getAppointment, updateAppointment } from '../../../../lib/kv-utils';
 import { lockAppointment, releaseBooking } from '../../../../lib/booking-capacity';
-import { validateAndParseBerlinDate } from '../../../../lib/date-utils';
+import { toISODateString, validateAndParseBerlinDate } from '../../../../lib/date-utils';
 
 // Helper-Funktionen für Full Day-Labels
 const DAY_NAMES_FULL: Record<DayKey, string> = {
@@ -130,7 +130,7 @@ export const POST: APIRoute = async ({ request, locals, url }) => {
         company: appointment.company,
         phone: appointment.phone,
         email: appointment.email,
-        day: appointmentDate.toISOString().split('T')[0], // ISO-Format: "2025-01-17"
+        day: toISODateString(appointmentDate), // ISO-Format: "2025-01-17"
         time: appointment.time,
         message: appointment.message,
         appointmentUrl,
@@ -171,7 +171,7 @@ export const POST: APIRoute = async ({ request, locals, url }) => {
       await createAuditLog(
         kv,
         'Termin storniert (Admin)',
-        `Termin für ${appointment.name} (${appointment.email}) am ${DAY_NAMES[appointment.day]}, ${appointment.time} Uhr wurde vom Admin storniert. Zeitslot wurde freigegeben.`,
+        `Termin für ${appointment.name} (${appointment.email}) am ${toISODateString(appointmentDate)}, ${appointment.time} Uhr wurde vom Admin storniert. Zeitslot wurde freigegeben.`,
         appointment.id,
         'Admin'
       );

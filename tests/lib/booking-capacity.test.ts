@@ -3,6 +3,9 @@ import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { APIContext } from 'astro';
 import { POST as book } from '../../src/pages/api/book-appointment';
+import { POST as publish } from '../../src/pages/api/admin/schedule';
+import { GET as details } from '../../src/pages/api/appointment/[id]';
+import { GET as calendar } from '../../src/pages/api/appointment/[id]/download-ics';
 import { POST as reschedule } from '../../src/pages/api/appointment/reschedule';
 import { createMockKV } from '../mocks/kv-mock';
 
@@ -18,6 +21,7 @@ describe('booking capacity through the booking API', () => {
   beforeEach(async () => {
     sqlite = new DatabaseSync(':memory:');
     sqlite.exec(readFileSync('migrations/0001_booking_reservations.sql', 'utf8'));
+    sqlite.exec(readFileSync('migrations/0002_event_schedule.sql', 'utf8'));
     kv = createMockKV();
     await kv.put('settings', JSON.stringify({
       eventYear: 2099, eventDateFriday: '2099-01-02', maxAppointmentsPerSlot: 1,
@@ -26,7 +30,7 @@ describe('booking capacity through the booking API', () => {
   });
   afterEach(() => sqlite.close());
 
-  function context(body: object): APIContext {
+  function context(body: object, id?: string): APIContext {
     const url = new URL('https://example.test/moro');
     const kvBinding = {
       ...kv,
@@ -36,15 +40,15 @@ describe('booking capacity through the booking API', () => {
       },
     };
     const db = {
-      prepare: (sql: string) => ({
-        bind: (...params: Array<string | number>) => {
-          const values = Object.fromEntries(params.map((value, i) => [String(i + 1), value]));
-          return {
-            run: async () => ({ meta: sqlite.prepare(sql).run(values) }),
-            first: async () => sqlite.prepare(sql).get(values),
-          };
-        },
-      }),
+      prepare: (sql: string) => {
+        const statement = (values: Record<string, string | number>) => ({
+          run: async () => ({ meta: sqlite.prepare(sql).run(values) }),
+          first: async () => sqlite.prepare(sql).get(values),
+          all: async () => ({ results: sqlite.prepare(sql).all(values) }),
+        });
+        return { ...statement({}), bind: (...params: Array<string | number>) =>
+          statement(Object.fromEntries(params.map((value, i) => [String(i + 1), value]))) };
+      },
       batch: async (statements: Array<{ run: () => Promise<unknown> }>) => {
         sqlite.exec('BEGIN');
         try {
@@ -60,14 +64,15 @@ describe('booking capacity through the booking API', () => {
     };
     return {
       url,
+      params: { id },
       request: new Request(url, { method: 'POST', body: JSON.stringify(body) }),
       locals: { runtime: { env: { APPOINTMENTS_KV: kvBinding, BOOKINGS_DB: db } } },
     } as unknown as APIContext;
   }
 
-  function booking(i: number) {
+  function booking(i: number, day = 'friday', time = '10:00') {
     return book(context({
-      day: 'friday', time: '10:00', name: 'Testperson', company: 'Testbetrieb',
+      day, time, name: 'Testperson', company: 'Testbetrieb',
       phone: '+492211234567', email: `test${i}@example.test`,
     }));
   }
@@ -104,6 +109,26 @@ describe('booking capacity through the booking API', () => {
     expect(results.map(response => response.status).sort()).toEqual([200, 409]);
     expect(sqlite.prepare('SELECT COUNT(*) AS count FROM booking_reservations').get()?.count).toBe(1);
     expect((await booking(1)).status).toBe(200);
+  });
+
+  it('migrates a legacy booking with its existing URL and blocks deleting its slot', async () => {
+    const id = 'apt_legacy';
+    await kv.put(`appointment:${id}`, JSON.stringify({
+      id, status: 'confirmed', appointmentDate: '2099-01-02T10:00:00+01:00',
+      day: 'friday', time: '10:00', name: 'Bestand', email: 'legacy@example.test',
+    }));
+    const friday = { date: '2099-01-02', enabled: true, slots: [{ time: '10:00', duration: 30, capacity: 1 }] };
+    const tuesday = { date: '2099-01-06', enabled: true, slots: [{ time: '09:15', duration: 45, capacity: 2 }] };
+    expect((await publish(context({ revision: 0, days: [tuesday] }))).status).toBe(409);
+    expect((await publish(context({ revision: 0, days: [tuesday, friday] }))).status).toBe(200);
+    expect((await booking(0)).status).toBe(409);
+    expect(await (await details(context({}, id))).json()).toMatchObject({ id, time: '10:00' });
+    expect(await (await calendar(context({}, id))).text()).toContain('DTSTART:20990102T090000Z');
+    const responses = await Promise.all([booking(1, tuesday.date, '09:15'), booking(2, tuesday.date, '09:15'), booking(3, tuesday.date, '09:15')]);
+    expect(responses.map(response => response.status).sort()).toEqual([200, 200, 409]);
+    const created = await responses.find(response => response.ok)!.json();
+    expect(await (await details(context({}, created.appointmentId))).json()).toMatchObject({ durationMinutes: 45 });
+    expect(await (await calendar(context({}, created.appointmentId))).text()).toContain('DTEND:20990106T090000Z');
   });
 
 });

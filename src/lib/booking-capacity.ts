@@ -1,5 +1,5 @@
-import type { D1Database, KVNamespace } from '@cloudflare/workers-types';
-import type { Appointment, DayKey } from '../types/appointments';
+import type { D1Database } from '@cloudflare/workers-types';
+import type { Appointment } from '../types/appointments';
 import { generateSlotKey } from './slot-utils';
 import { toISODateString } from './date-utils';
 
@@ -15,14 +15,15 @@ export async function legacyBookingCount(kv: KVNamespace, slot: string): Promise
 }
 
 export async function reserveBooking(
-  db: D1Database, slot: string, id: string, remainingCapacity: number
+  db: D1Database, slot: string, id: string, remainingCapacity: number, revision: number
 ): Promise<boolean> {
   // D1 executes the capacity check and insert as one SQLite write statement.
   const result = await db.prepare(`
     INSERT OR IGNORE INTO booking_reservations (appointment_id, slot)
     SELECT ?1, ?2
     WHERE (SELECT COUNT(*) FROM booking_reservations WHERE slot = ?2) < ?3
-  `).bind(id, slot, remainingCapacity).run();
+      AND (SELECT revision FROM event_schedule WHERE id = 1) = ?4
+  `).bind(id, slot, remainingCapacity, revision).run();
   return result.meta.changes === 1;
 }
 
@@ -31,11 +32,11 @@ export async function releaseBooking(db: D1Database, id: string): Promise<void> 
     .bind(id, `reschedule:${id}`).run();
 }
 
-export async function getReservationCounts(db: D1Database, dates: Record<DayKey, string>) {
+export async function getReservationCounts(db: D1Database, dates: string[]) {
   const { results } = await db.prepare(`
     SELECT slot, COUNT(*) AS count FROM booking_reservations
-    WHERE substr(slot, -10) IN (?1, ?2, ?3) GROUP BY slot
-  `).bind(dates.friday, dates.saturday, dates.sunday).all<{ slot: string; count: number }>();
+    WHERE substr(slot, -10) IN (SELECT value FROM json_each(?1)) GROUP BY slot
+  `).bind(JSON.stringify(dates)).all<{ slot: string; count: number }>();
   return new Map(results.map(row => [row.slot, row.count]));
 }
 

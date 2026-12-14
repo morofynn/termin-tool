@@ -269,7 +269,8 @@ export const onRequest: MiddlewareHandler = async (ctx, next) => {
   }
 
   const appointmentsApi = `${baseUrl}/api/admin/appointments`;
-  if ((url.pathname === appointmentsApi || url.pathname.startsWith(`${appointmentsApi}/`)) &&
+  if ((url.pathname === appointmentsApi || url.pathname.startsWith(`${appointmentsApi}/`) || url.pathname === `${baseUrl}/api/admin/schedule` ||
+       (url.pathname === `${baseUrl}/api/admin/settings` && request.method !== 'GET')) &&
       cookies.get('admin_auth')?.value !== adminPassword) {
     return Response.json({ message: 'Anmeldung erforderlich.' }, { status: 401 });
   }

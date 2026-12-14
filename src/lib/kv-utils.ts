@@ -261,7 +261,7 @@ export async function removeFromAppointmentsList(
  * @param kv - KV Namespace
  * @returns Array von Appointments (nie null)
  */
-export async function getAllAppointments(kv: KVNamespace): Promise<Appointment[]> {
+export async function getAllAppointments(kv: KVNamespace, strict = false): Promise<Appointment[]> {
   try {
     const appointmentIds = new Set(await getAppointmentsList(kv));
     let cursor: string | undefined;
@@ -273,7 +273,7 @@ export async function getAllAppointments(kv: KVNamespace): Promise<Appointment[]
     const appointments: Appointment[] = [];
     
     for (const id of appointmentIds) {
-      const appointment = await getAppointment(kv, id);
+      const appointment = strict ? await kv.get<Appointment>(`appointment:${id}`, 'json') : await getAppointment(kv, id);
       if (appointment) {
         appointments.push(appointment);
       }
@@ -281,6 +281,7 @@ export async function getAllAppointments(kv: KVNamespace): Promise<Appointment[]
     
     return appointments;
   } catch (error) {
+    if (strict) throw error;
     console.error('Error loading all appointments:', error);
     return [];
   }

@@ -226,8 +226,17 @@ export const POST: APIRoute = async ({ request, locals }) => {
       });
     }
 
-    // Normalisiere und validiere Settings
-    const settings = normalizeSettings(rawSettings);
+    const oldSettings = await getSettings(KV);
+    const settings = normalizeSettings({
+      ...rawSettings,
+      availableDays: oldSettings.availableDays,
+      maxAppointmentsPerSlot: oldSettings.maxAppointmentsPerSlot,
+      maxBookingsPerSlot: oldSettings.maxAppointmentsPerSlot,
+      appointmentDurationMinutes: oldSettings.appointmentDurationMinutes,
+      eventDateFriday: oldSettings.eventDateFriday,
+      eventDateSaturday: oldSettings.eventDateSaturday,
+      eventDateSunday: oldSettings.eventDateSunday,
+    });
 
     // Validierung
     if (settings.maxAppointmentsPerSlot < 1) {
@@ -290,9 +299,6 @@ export const POST: APIRoute = async ({ request, locals }) => {
         });
       }
     }
-
-    // ✅ MIGRATION: Alte Settings für Audit Log laden
-    const oldSettings = await getSettings(KV);
 
     // Änderungen ermitteln
     const changes = getSettingsChanges(oldSettings, settings);

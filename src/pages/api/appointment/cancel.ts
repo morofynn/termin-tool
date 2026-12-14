@@ -6,7 +6,7 @@ import { DAY_NAMES } from '../../../lib/constants';
 import { getAppointmentUrl } from '../../../lib/url-utils';
 import { getSettings, getAppointment, updateAppointment } from '../../../lib/kv-utils';
 import { lockAppointment, releaseBooking } from '../../../lib/booking-capacity';
-import { validateAndParseBerlinDate } from '../../../lib/date-utils';
+import { toISODateString, validateAndParseBerlinDate } from '../../../lib/date-utils';
 
 interface Appointment {
   id: string;
@@ -150,7 +150,7 @@ export const POST: APIRoute = async ({ request, locals, url }) => {
       await createAuditLog(
         kv,
         'Termin storniert (Kunde)',
-        `Termin für ${appointment.name} (${appointment.email}) am ${DAY_NAMES[appointment.day]}, ${appointment.time} Uhr wurde vom Kunden storniert. Zeitslot wurde freigegeben.`,
+        `Termin für ${appointment.name} (${appointment.email}) am ${toISODateString(appointmentDate)}, ${appointment.time} Uhr wurde vom Kunden storniert. Zeitslot wurde freigegeben.`,
         appointment.id,
         appointment.email
       );
@@ -164,7 +164,7 @@ export const POST: APIRoute = async ({ request, locals, url }) => {
         company: appointment.company,
         phone: appointment.phone,
         email: appointment.email,
-        day: appointmentDate.toISOString().split('T')[0],
+        day: toISODateString(appointmentDate),
         time: appointment.time,
         message: appointment.message,
         appointmentUrl,
@@ -206,7 +206,7 @@ export const POST: APIRoute = async ({ request, locals, url }) => {
           appointment: {
             name: appointment.name,
             email: appointment.email,
-            day: appointmentDate.toISOString().split('T')[0],
+            day: toISODateString(appointmentDate),
             time: appointment.time,
           },
         }),

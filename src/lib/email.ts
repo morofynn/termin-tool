@@ -270,6 +270,7 @@ function convertToAppointmentData(
     email: string;
     day: string; // MUSS ISO-Format sein (z.B. "2025-01-17")
     time: string;
+    durationMinutes?: number;
     company?: string;
     phone: string;
     message?: string;
@@ -310,6 +311,7 @@ export async function sendCustomerNotification(
     email: string;
     day: string; // MUSS ISO-Format sein (z.B. "2025-01-17")
     time: string;
+    durationMinutes?: number;
     company?: string;
     phone: string;
     message?: string;
@@ -333,7 +335,7 @@ export async function sendCustomerNotification(
     console.error('Error loading duration settings:', error);
   }
   
-  const appointment = convertToAppointmentData(data, durationMinutes);
+  const appointment = convertToAppointmentData(data, data.durationMinutes ?? durationMinutes);
 
   let html = '';
   let subject = '';
@@ -416,6 +418,7 @@ export async function sendAdminNotification(
     email: string;
     day: string; // MUSS ISO-Format sein (z.B. "2025-01-17")
     time: string;
+    durationMinutes?: number;
     company?: string;
     phone: string;
     message?: string;
@@ -457,7 +460,7 @@ export async function sendAdminNotification(
   const appointment = convertToAppointmentData({
     ...data,
     appointmentUrl: adminPanelUrl, // ✅ Admin-Panel URL statt Termin-URL
-  }, durationMinutes);
+  }, data.durationMinutes ?? durationMinutes);
   
   // ✅ Map instant-booked to email template action
   const templateAction = data.action === 'instant-booked' ? 'instant-booked' : data.action;
@@ -530,6 +533,7 @@ export async function sendReminderEmail(
     email: string;
     day: string; // MUSS ISO-Format sein (z.B. "2025-01-17")
     time: string;
+    durationMinutes?: number;
     company?: string;
     phone: string;
     appointmentUrl: string;
@@ -554,7 +558,7 @@ export async function sendReminderEmail(
     ...data,
     message: '',
     status: 'confirmed',
-  }, durationMinutes);
+  }, data.durationMinutes ?? durationMinutes);
 
   const html = generateCustomerReminderEmail(appointment, settings);
   

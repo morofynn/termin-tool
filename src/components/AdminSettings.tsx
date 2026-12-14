@@ -232,30 +232,7 @@ export default function AdminSettings({ isOpen, onClose }: AdminSettingsProps) {
   };
 
   // Berechne automatisch Samstag und Sonntag basierend auf Freitag
-  const handleFridayDateChange = (fridayDate: string) => {
-    const friday = new Date(fridayDate);
-    
-    // Prüfe ob es wirklich ein Freitag ist
-    if (friday.getDay() !== 5) {
-      toast.error('Bitte wählen Sie einen Freitag als Startdatum');
-      return;
-    }
 
-    const saturday = new Date(friday);
-    saturday.setDate(saturday.getDate() + 1);
-    const sunday = new Date(friday);
-    sunday.setDate(sunday.getDate() + 2);
-
-    const formatDate = (d: Date) => d.toISOString().split('T')[0];
-
-    setSettings(prev => ({
-      ...prev,
-      eventDateFriday: fridayDate,
-      eventDateSaturday: formatDate(saturday),
-      eventDateSunday: formatDate(sunday),
-      eventEndDate: new Date(sunday.setHours(23, 59, 59, 999)).toISOString()
-    }));
-  };
 
   // Berechne standInfo dynamisch
   useEffect(() => {
@@ -655,21 +632,7 @@ export default function AdminSettings({ isOpen, onClose }: AdminSettingsProps) {
 
                 <Separator />
 
-                <div className="space-y-1.5">
-                  <Label htmlFor="maxAppointments" className="text-xs font-medium">Max. Termine pro Zeitslot</Label>
-                  <Input
-                    id="maxAppointments"
-                    type="number"
-                    min="1"
-                    max="50"
-                    value={settings.maxAppointmentsPerSlot}
-                    onChange={(e) => updateSetting('maxAppointmentsPerSlot', parseInt(e.target.value))}
-                    className="text-sm"
-                  />
-                  <p className="text-xs text-gray-600">
-                    Wie viele Personen können denselben Zeitslot buchen
-                  </p>
-                </div>
+                <p className="text-sm text-slate-600">Buchbare Tage, Termindauer und Plätze je Uhrzeit werden im Tab „Messekalender“ gepflegt.</p>
 
                 <Separator />
 
@@ -750,41 +713,6 @@ export default function AdminSettings({ isOpen, onClose }: AdminSettingsProps) {
 
                 <Separator />
 
-                <div className="space-y-1.5">
-                  <Label htmlFor="eventDateFriday" className="text-xs font-medium">Startdatum (Freitag) *</Label>
-                  <Input
-                    id="eventDateFriday"
-                    type="date"
-                    value={settings.eventDateFriday || ''}
-                    onChange={(e) => handleFridayDateChange(e.target.value)}
-                    className="text-sm"
-                  />
-                  <p className="text-xs text-gray-600">
-                    Wählen Sie einen Freitag - Samstag und Sonntag werden automatisch berechnet
-                  </p>
-                </div>
-
-                <Separator />
-
-                <div className="space-y-1.5">
-                  <Label htmlFor="appointmentDuration" className="text-xs font-medium">Termindauer (Minuten) *</Label>
-                  <Input
-                    id="appointmentDuration"
-                    type="number"
-                    min="5"
-                    max="240"
-                    step="5"
-                    value={settings.appointmentDurationMinutes}
-                    onChange={(e) => updateSetting('appointmentDurationMinutes', parseInt(e.target.value))}
-                    className="text-sm"
-                  />
-                  <p className="text-xs text-gray-600">
-                    Jeder Termin dauert standardmäßig {settings.appointmentDurationMinutes} Minuten
-                  </p>
-                </div>
-
-                <Separator />
-
                 <div className="flex items-center justify-between py-1">
                   <div className="space-y-0.5">
                     <Label className="text-xs font-medium">Event manuell beenden</Label>
@@ -811,64 +739,6 @@ export default function AdminSettings({ isOpen, onClose }: AdminSettingsProps) {
                     <strong>Event beendet:</strong> Nutzer sehen den Event-Ende-Bildschirm
                   </div>
                 )}
-              </CardContent>
-            </Card>
-
-            {/* Verfügbare Tage */}
-            <Card className="border-gray-200 rounded-xl">
-              <CardHeader className="pb-3">
-                <div className="flex items-center gap-2">
-                  <div className="p-1.5 bg-cyan-50 rounded-lg">
-                    <ClockIcon className="w-4 h-4 text-cyan-600" />
-                  </div>
-                  <div className="flex-1">
-                    <CardTitle className="text-base text-gray-900">Verfügbare Tage</CardTitle>
-                    <CardDescription className="text-xs">An welchen Tagen können Termine gebucht werden?</CardDescription>
-                  </div>
-                </div>
-              </CardHeader>
-              <CardContent className="space-y-2 pt-4">
-                <div className="flex items-center justify-between p-2.5 border rounded-lg bg-gray-50">
-                  <div className="flex-1">
-                    <Label htmlFor="dayFriday" className="text-sm cursor-pointer font-medium">Freitag</Label>
-                    {settings.eventDateFriday && (
-                      <p className="text-xs text-gray-600">{new Date(settings.eventDateFriday).toLocaleDateString('de-DE')}</p>
-                    )}
-                  </div>
-                  <Switch
-                    id="dayFriday"
-                    checked={settings.availableDays?.friday ?? false}
-                    onCheckedChange={(checked) => updateNestedSetting('availableDays', 'friday', checked)}
-                  />
-                </div>
-
-                <div className="flex items-center justify-between p-2.5 border rounded-lg bg-gray-50">
-                  <div className="flex-1">
-                    <Label htmlFor="daySaturday" className="text-sm cursor-pointer font-medium">Samstag</Label>
-                    {settings.eventDateSaturday && (
-                      <p className="text-xs text-gray-600">{new Date(settings.eventDateSaturday).toLocaleDateString('de-DE')}</p>
-                    )}
-                  </div>
-                  <Switch
-                    id="daySaturday"
-                    checked={settings.availableDays?.saturday ?? false}
-                    onCheckedChange={(checked) => updateNestedSetting('availableDays', 'saturday', checked)}
-                  />
-                </div>
-
-                <div className="flex items-center justify-between p-2.5 border rounded-lg bg-gray-50">
-                  <div className="flex-1">
-                    <Label htmlFor="daySunday" className="text-sm cursor-pointer font-medium">Sonntag</Label>
-                    {settings.eventDateSunday && (
-                      <p className="text-xs text-gray-600">{new Date(settings.eventDateSunday).toLocaleDateString('de-DE')}</p>
-                    )}
-                  </div>
-                  <Switch
-                    id="daySunday"
-                    checked={settings.availableDays?.sunday ?? false}
-                    onCheckedChange={(checked) => updateNestedSetting('availableDays', 'sunday', checked)}
-                  />
-                </div>
               </CardContent>
             </Card>
 

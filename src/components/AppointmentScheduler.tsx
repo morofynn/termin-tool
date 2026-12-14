@@ -13,14 +13,16 @@ import { Checkbox } from './ui/checkbox';
 import { toast } from 'sonner';
 import { baseUrl } from '../lib/base-url';
 import { validateFormData, validateEmail, validatePhone, validateName } from '../lib/validation';
-import { type EventDay, getEventDate, getShortLabel, getEventName } from '../lib/event-config';
-import { useEventConfig, getEventDateFromConfig } from '../hooks/use-event-config';
+import { useEventConfig } from '../hooks/use-event-config';
+import { formatScheduleDay, type ScheduleDay } from '../lib/event-schedule';
+import { createBerlinDate, toISODateString } from '../lib/date-utils';
 
-type DayKey = EventDay;
+type DayKey = string;
 
 interface SlotAvailability {
   [key: string]: {
     booked: number;
+    capacity?: number;
     available: boolean;
   };
 }
@@ -32,30 +34,6 @@ interface FormData {
   email: string;
   message: string;
 }
-
-// Verfügbare Tage in korrekter Reihenfolge
-const dayOrder: DayKey[] = ["friday", "saturday", "sunday"];
-
-// Display-Labels und Event-Dates werden dynamisch aus den Settings geladen
-// via useEventConfig() Hook
-
-const TIME_SLOTS = {
-  friday: Array.from({ length: 15 }, (_, i) => {
-    const hour = Math.floor(i / 2) + 10;
-    const minute = i % 2 === 0 ? '00' : '30';
-    return `${hour.toString().padStart(2, '0')}:${minute}`;
-  }),
-  saturday: Array.from({ length: 15 }, (_, i) => {
-    const hour = Math.floor(i / 2) + 10;
-    const minute = i % 2 === 0 ? '00' : '30';
-    return `${hour.toString().padStart(2, '0')}:${minute}`;
-  }),
-  sunday: Array.from({ length: 13 }, (_, i) => {
-    const hour = Math.floor(i / 2) + 10;
-    const minute = i % 2 === 0 ? '00' : '30';
-    return `${hour.toString().padStart(2, '0')}:${minute}`;
-  }),
-};
 
 const ACCENT_COLOR = '#2d62ff';
 const ACCENT_FOREGROUND = '#f5f8ff';
@@ -71,21 +49,13 @@ export default function AppointmentScheduler() {
   // Event-Config dynamisch laden
   const { config: eventConfig, loading: configLoading } = useEventConfig();
   
-  // Dynamische Labels und Dates
-  const DAYS: Record<EventDay, string> = {
-    friday: eventConfig.shortLabels.friday,
-    saturday: eventConfig.shortLabels.saturday,
-    sunday: eventConfig.shortLabels.sunday,
-  };
-  
-  const EVENT_DATES: Record<EventDay, Date> = {
-    friday: getEventDateFromConfig('friday', eventConfig),
-    saturday: getEventDateFromConfig('saturday', eventConfig),
-    sunday: getEventDateFromConfig('sunday', eventConfig),
-  };
+  const [schedule, setSchedule] = useState<ScheduleDay[]>([]);
+  const dayOrder = schedule.map(day => day.id);
+  const scheduleById = Object.fromEntries(schedule.map(day => [day.id, day]));
+  const DAYS = Object.fromEntries(schedule.map(day => [day.id, formatScheduleDay(day.date)]));
 
   const [mounted, setMounted] = useState(false);
-  const [selectedDay, setSelectedDay] = useState<DayKey>('friday');
+  const [selectedDay, setSelectedDay] = useState<DayKey>('');
   const [selectedTime, setSelectedTime] = useState<string>('');
   const [availability, setAvailability] = useState<SlotAvailability>({});
   const [availabilityLoaded, setAvailabilityLoaded] = useState(false);
@@ -101,11 +71,6 @@ export default function AppointmentScheduler() {
   const [messagePlaceholder, setMessagePlaceholder] = useState('Ihre Nachricht...');
   const [adminEmail, setAdminEmail] = useState('info@moro-gmbh.de');
   const [logoUrl, setLogoUrl] = useState('');
-  const [availableDays, setAvailableDays] = useState({
-    friday: true,
-    saturday: true,
-    sunday: true
-  });
   const [maintenanceMode, setMaintenanceMode] = useState(false);
   const [maintenanceMessage, setMaintenanceMessage] = useState('Das Buchungssystem ist vorübergehend nicht verfügbar. Bitte versuchen Sie es später erneut.');
   const [eventEnded, setEventEnded] = useState(false);
@@ -126,20 +91,8 @@ export default function AppointmentScheduler() {
     setDebugInfo(prev => [...prev, `${new Date().toISOString()}: ${message}`]);
   };
 
-  // Prüfe ob ein Zeitslot in der Vergangenheit liegt
-  const isSlotInPast = (day: DayKey, time: string): boolean => {
-    try {
-      const now = new Date();
-      const eventDate = EVENT_DATES[day];
-      const [hours, minutes] = time.split(':').map(Number);
-      const slotDateTime = new Date(eventDate);
-      slotDateTime.setHours(hours, minutes, 0, 0);
-      return slotDateTime < now;
-    } catch (err) {
-      console.error('Error checking if slot is in past:', err);
-      return false;
-    }
-  };
+  const isSlotInPast = (day: DayKey, time: string) =>
+    Boolean(scheduleById[day] && createBerlinDate(scheduleById[day].date, time).getTime() <= Date.now());
 
   useEffect(() => {
     addDebugLog('Component mounted');
@@ -162,52 +115,9 @@ export default function AppointmentScheduler() {
         setMessagePlaceholder(data.settings.messagePlaceholder || 'Ihre Nachricht...');
         setAdminEmail(data.settings.companyEmail || 'info@moro-gmbh.de');
         setLogoUrl(data.settings.logoUrl || '');
-        setAvailableDays(data.settings.availableDays || {
-          friday: true,
-          saturday: true,
-          sunday: true
-        });
-        
-        // Wartungsmodus
         setMaintenanceMode(data.settings.maintenanceMode || false);
         setMaintenanceMessage(data.settings.maintenanceMessage || 'Das Buchungssystem ist vorübergehend nicht verfügbar. Bitte versuchen Sie es später erneut.');
-        
-        // 🔥 EVENT-ENDED STATUS - MIT DYNAMISCHEM JAHR
-        const manualEnded = data.settings.eventEnded || false;
-        
-        // Automatisches Event-End basierend auf Event-Sonntag + 1 Tag
-        let dateEnded = false;
-        if (data.settings.eventDateSunday) {
-          try {
-            const sundayDate = new Date(data.settings.eventDateSunday);
-            // Setze auf 23:59:59 am Sonntag
-            sundayDate.setHours(23, 59, 59, 999);
-            
-            const now = new Date();
-            dateEnded = now > sundayDate;
-            
-            if (dateEnded && !manualEnded) {
-              addDebugLog(`Event automatically ended: current time ${now.toISOString()} > event end ${sundayDate.toISOString()}`);
-            }
-          } catch (err) {
-            console.error('Error parsing event end date:', err);
-          }
-        }
-        
-        const isEnded = manualEnded || dateEnded;
-        setEventEnded(isEnded);
-        
-        if (manualEnded) {
-          addDebugLog(`Event manually ended via toggle`);
-        }
-        addDebugLog(`Settings loaded successfully, Event Ended: ${isEnded}`);
-        
-        // Set first available day as selected
-        const firstAvailableDay = (['friday', 'saturday', 'sunday'] as DayKey[])
-          .find(day => data.settings.availableDays?.[day] !== false);
-        if (firstAvailableDay && data.settings.availableDays?.[firstAvailableDay]) {
-          setSelectedDay(firstAvailableDay);
-        }
+        setEventEnded(data.settings.eventEnded || false);
       } else {
         addDebugLog(`Settings fetch failed: ${response.status}`);
       }
@@ -231,21 +141,13 @@ export default function AppointmentScheduler() {
         const data: any = await response.json();
         addDebugLog(`Received availability data with ${Object.keys(data).length} slots`);
         
-        // ✅ FIX: Extrahiere maxBookingsPerSlot aus der Response (EINZIGE Quelle!)
-        if (data.maxBookingsPerSlot !== undefined) {
-          const maxSlots = Number(data.maxBookingsPerSlot);
-          setMaxBookingsPerSlot(maxSlots);
-          addDebugLog(`✅ maxBookingsPerSlot from Availability API: ${maxSlots}`);
-          
-          // Entferne maxBookingsPerSlot aus availability Objekt (da es kein Slot ist)
-          const { maxBookingsPerSlot: _, ...availabilitySlots } = data;
-          setAvailability(availabilitySlots);
-        } else {
-          // Fallback wenn API keinen Wert liefert (sollte nicht passieren)
-          addDebugLog('⚠️ No maxBookingsPerSlot in API response, keeping default');
-          setAvailability(data);
-        }
-        
+        const { days, maxBookingsPerSlot: capacity, maintenanceMode: _maintenance, ...slots } = data;
+        const fetchedDays: ScheduleDay[] = days ?? [];
+        setSchedule(fetchedDays);
+        setSelectedDay(current => fetchedDays.some(day => day.id === current)
+          ? current : (fetchedDays.find(day => day.enabled) ?? fetchedDays[0])?.id ?? '');
+        if (capacity !== undefined) setMaxBookingsPerSlot(capacity);
+        setAvailability(slots);
         setAvailabilityLoaded(true);
         addDebugLog('Availability loaded successfully');
       } else {
@@ -272,7 +174,7 @@ export default function AppointmentScheduler() {
       return { booked: 0, available: false };
     }
     
-    if (!slot) return { booked: 0, available: true };
+    if (!slot) return { booked: 0, available: false };
     return slot;
   };
 
@@ -357,23 +259,11 @@ export default function AppointmentScheduler() {
     setShowSuccessScreen(false);
   };
 
-  const getActiveTabIndex = () => {
-    return dayOrder.indexOf(selectedDay);
-  };
-
-  const isDayFullyBooked = (day: DayKey): boolean => {
-    if (!availabilityLoaded) return false;
-    
-    const slots = TIME_SLOTS[day];
-    return slots.every(time => {
-      const status = getSlotStatus(day, time);
-      return !status.available;
-    });
-  };
-
-  const isDayDisabled = (day: DayKey): boolean => {
-    return !availableDays[day];
-  };
+  const isDayFullyBooked = (day: DayKey) => availabilityLoaded &&
+    scheduleById[day].slots.every(slot => !getSlotStatus(day, slot.time).available);
+  const isDayDisabled = (day: DayKey) => !scheduleById[day].enabled;
+  const scheduleEnded = schedule.length > 0 &&
+    schedule.every(day => day.date < toISODateString(new Date()));
 
   if (!mounted) {
     return (
@@ -481,7 +371,7 @@ export default function AppointmentScheduler() {
   }
 
   // Event Ended Screen
-  const isEventEnded = eventEnded || testEventEnded;
+  const isEventEnded = eventEnded || testEventEnded || scheduleEnded;
   
   if (isEventEnded) {
     return (
@@ -825,76 +715,21 @@ export default function AppointmentScheduler() {
                 <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 'clamp(1rem, 3vw, 1.5rem)' }}>
                   {/* Tag-Auswahl */}
                   <div>
-                    <Tabs value={selectedDay} onValueChange={(v) => {
-                      addDebugLog(`Day changed to: ${v}`);
-                      setSelectedDay(v as DayKey);
+                    <Tabs value={selectedDay} onValueChange={day => {
+                      setSelectedDay(day);
+                      setSelectedTime('');
                     }}>
-                      <div style={{
-                        position: 'relative',
-                        background: '#f3f4f6',
-                        borderRadius: '0.75rem',
-                        padding: 'clamp(0.25rem, 1vw, 0.375rem)',
-                        isolation: 'isolate'
-                      }}>
-                        <motion.div
-                          style={{ 
-                            position: 'absolute',
-                            backgroundColor: ACCENT_COLOR,
-                            width: `calc(${100 / dayOrder.length}% - 6px)`,
-                            zIndex: 1,
-                            top: 'clamp(0.25rem, 1vw, 0.375rem)',
-                            bottom: 'clamp(0.25rem, 1vw, 0.375rem)',
-                            borderRadius: '0.5rem',
-                            boxShadow: '0 1px 2px 0 rgb(0 0 0 / 0.05)',
-                            pointerEvents: 'none'
-                          }}
-                          layoutId="activeTab"
-                          initial={false}
-                          animate={{ 
-                            left: `calc(${getActiveTabIndex() * (100 / dayOrder.length)}% + 6px)` 
-                          }}
-                          transition={{ 
-                            type: 'spring', 
-                            stiffness: 260, 
-                            damping: 20,
-                            mass: 0.8,
-                          }}
-                        />
-                        <div style={{
-                          position: 'relative',
-                          display: 'grid',
-                          width: '100%',
-                          gridTemplateColumns: `repeat(${dayOrder.length}, 1fr)`,
-                          zIndex: 2,
-                          gap: 'clamp(0.25rem, 1vw, 0.375rem)'
-                        }}>
-                          {dayOrder.map((day) => {
-                            const isActive = selectedDay === day;
-                            return (
-                              <button
-                                key={day}
-                                type="button"
-                                onClick={() => setSelectedDay(day)}
-                                style={{
-                                  position: 'relative',
-                                  fontWeight: 500,
-                                  borderRadius: '0.5rem',
-                                  transition: 'color 0.2s',
-                                  background: 'transparent',
-                                  border: 'none',
-                                  cursor: 'pointer',
-                                  color: isActive ? '#ffffff' : '#000000',
-                                  zIndex: 3,
-                                  fontSize: 'clamp(0.75rem, 2.5vw, 0.875rem)',
-                                  padding: 'clamp(0.5rem, 2vw, 0.625rem)',
-                                }}
-                              >
-                                {DAYS[day]}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
+                      <TabsList aria-label="Messetag" className="h-auto w-full flex-wrap justify-start gap-1 rounded-xl bg-slate-100 p-1 text-slate-900">
+                        {dayOrder.map(day => (
+                          <TabsTrigger key={day} value={day}
+                            className="min-h-11 flex-none rounded-lg px-3 text-slate-700 data-[state=active]:border-blue-300 data-[state=active]:bg-white data-[state=active]:text-indigo-900">
+                            {DAYS[day]}
+                          </TabsTrigger>
+                        ))}
+                      </TabsList>
+                      {!dayOrder.length && <p role="status" className="p-3 text-sm text-slate-600">
+                        {availabilityLoaded ? 'Derzeit sind keine Messetage buchbar.' : 'Messetage werden geladen …'}
+                      </p>}
 
                       {dayOrder.map((day) => (
                         <TabsContent key={day} value={day} style={{ marginTop: 'clamp(0.75rem, 2vw, 1rem)' }}>
@@ -969,11 +804,11 @@ export default function AppointmentScheduler() {
                             <div
                               style={{
                                 display: 'grid',
-                                gridTemplateColumns: 'repeat(5, 1fr)',
+                                gridTemplateColumns: 'repeat(auto-fit, minmax(64px, 1fr))',
                                 gap: 'clamp(0.375rem, 1.5vw, 0.5rem)'
                               }}
                             >
-                              {TIME_SLOTS[day].map((time) => {
+                              {scheduleById[day].slots.map(({ time }) => {
                                 const status = getSlotStatus(day, time);
                                 const isSelected = selectedTime === time;
                                 const isDisabled = !status.available;
@@ -1011,7 +846,7 @@ export default function AppointmentScheduler() {
 
                                     {showSlotIndicator && status.booked > 0 && !isPast && (
                                       <Badge
-                                        variant={status.booked >= maxBookingsPerSlot ? 'destructive' : 'secondary'}
+                                        variant={status.booked >= (status.capacity ?? maxBookingsPerSlot) ? 'destructive' : 'secondary'}
                                         style={{
                                           position: 'absolute',
                                           top: '-0.25rem',
@@ -1024,7 +859,7 @@ export default function AppointmentScheduler() {
                                           zIndex: 10
                                         }}
                                       >
-                                        {status.booked}/{maxBookingsPerSlot}
+                                        {status.booked}/{status.capacity ?? maxBookingsPerSlot}
                                       </Badge>
                                     )}
                                   </div>

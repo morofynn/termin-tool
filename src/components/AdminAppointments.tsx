@@ -1,3 +1,6 @@
+import { ScheduleEditor } from './ScheduleEditor';
+import { formatScheduleDay } from '../lib/event-schedule';
+import { toISODateString } from '../lib/date-utils';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui/tabs';
 import { TeamOverview } from './TeamOverview';
 import { useState, useEffect } from 'react';
@@ -401,7 +404,7 @@ export default function AdminAppointments() {
     if (statusFilter !== 'all' && apt.status !== statusFilter) return false;
     
     // Day Filter
-    if (dayFilter !== 'all' && apt.day !== dayFilter) return false;
+    if (dayFilter !== 'all' && toISODateString(new Date(apt.appointmentDate)) !== dayFilter) return false;
     
     // Search Query (name, company, email, phone, year, date)
     if (searchQuery) {
@@ -548,14 +551,18 @@ export default function AdminAppointments() {
       </div>
 
       <Tabs defaultValue="appointments" className="gap-4">
-        <TabsList aria-label="Ansicht der Terminverwaltung" className="grid h-auto w-full max-w-sm grid-cols-[repeat(2,minmax(0,1fr))] rounded-xl border border-slate-200 bg-slate-100 p-1">
+        <TabsList aria-label="Ansicht der Terminverwaltung" className="grid h-auto w-full max-w-xl grid-cols-[repeat(3,minmax(0,1fr))] rounded-xl border border-slate-200 bg-slate-100 p-1">
           <TabsTrigger value="appointments" className="min-h-10 rounded-lg px-2 text-slate-700 data-[state=active]:bg-white data-[state=active]:text-blue-800">
             Alle Termine
           </TabsTrigger>
           <TabsTrigger value="team" className="min-h-10 rounded-lg px-2 text-slate-700 data-[state=active]:bg-white data-[state=active]:text-blue-800">
             Team-Übersicht
           </TabsTrigger>
+          <TabsTrigger value="schedule" className="min-h-10 rounded-lg px-2 text-slate-700 data-[state=active]:bg-white data-[state=active]:text-indigo-900">
+            Messekalender
+          </TabsTrigger>
         </TabsList>
+        <TabsContent value="schedule"><ScheduleEditor /></TabsContent>
         <TabsContent value="team">
           <TeamOverview appointments={appointments} refresh={fetchAppointments} loading={loading} error={error} />
         </TabsContent>
@@ -598,9 +605,9 @@ export default function AdminAppointments() {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">Alle Tage</SelectItem>
-                <SelectItem value="friday">Freitag</SelectItem>
-                <SelectItem value="saturday">Samstag</SelectItem>
-                <SelectItem value="sunday">Sonntag</SelectItem>
+                {[...new Set(appointments.map(item => toISODateString(new Date(item.appointmentDate))))].sort().map(date => (
+                  <SelectItem key={date} value={date}>{formatScheduleDay(date)}</SelectItem>
+                ))}
               </SelectContent>
             </Select>
           </div>

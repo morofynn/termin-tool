@@ -1,3 +1,4 @@
+import { toISODateString } from '../../lib/date-utils';
 import type { APIRoute } from 'astro';
 import { sendReminderEmail } from '../../lib/email';
 import { createAuditLog } from './admin/audit-log';
@@ -7,6 +8,7 @@ interface Appointment {
   id: string;
   day: string;
   time: string;
+  durationMinutes?: number;
   name: string;
   company?: string;
   phone: string;
@@ -92,8 +94,9 @@ export const POST: APIRoute = async ({ locals, url }) => {
               {
                 name: appointment.name,
                 email: appointment.email,
-                day: appointmentDate.toISOString().split('T')[0], // ISO-Format: "2025-01-17"
+                day: toISODateString(appointmentDate), // ISO-Format: "2025-01-17"
                 time: appointment.time,
+                durationMinutes: appointment.durationMinutes,
                 company: appointment.company,
                 phone: appointment.phone,
                 appointmentUrl,
@@ -112,7 +115,7 @@ export const POST: APIRoute = async ({ locals, url }) => {
               await createAuditLog(
                 kv,
                 'Erinnerungs-E-Mail',
-                `Erinnerung wurde an ${appointment.email} gesendet für Termin am ${appointmentDate.toISOString().split('T')[0]} um ${appointment.time} Uhr.`,
+                `Erinnerung wurde an ${appointment.email} gesendet für Termin am ${toISODateString(appointmentDate)} um ${appointment.time} Uhr.`,
                 appointment.id,
                 'system'
               );

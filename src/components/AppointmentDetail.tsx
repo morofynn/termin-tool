@@ -1,11 +1,11 @@
 import { RescheduleAppointment } from './RescheduleAppointment';
 import { createBerlinDate, toISODateString } from '../lib/date-utils';
-import { getEventDateISO, getEventName } from '../lib/event-config';
-import { getDayName } from '../lib/event-config';
+import { getEventName } from '../lib/event-config';
 import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import {
   Calendar,
+  CalendarPlus,
   Clock,
   Mail,
   Phone,
@@ -40,6 +40,7 @@ interface Appointment {
   id: string;
   day: string;
   time: string;
+  durationMinutes?: number;
   appointmentDate: string;
   name: string;
   company?: string;
@@ -66,12 +67,6 @@ interface AppSettings {
   eventDateSunday?: string;
   appointmentDurationMinutes?: number;
 }
-
-const DAY_NAMES_FULL: Record<string, string> = {
-  friday: getDayName('friday'),
-  saturday: getDayName('saturday'),
-  sunday: getDayName('sunday'),
-};
 
 // Default Settings als Fallback
 const DEFAULT_SETTINGS: AppSettings = {
@@ -280,7 +275,7 @@ export default function AppointmentDetail({ appointmentId }: { appointmentId: st
 
   const titleLines = getTitleLines();
 
-  const duration = settings.appointmentDurationMinutes ?? 30;
+  const duration = appointment.durationMinutes ?? settings.appointmentDurationMinutes ?? 30;
   const start = createBerlinDate(toISODateString(new Date(appointment.appointmentDate)), appointment.time);
   const endTime = safeFormatDate(new Date(start.getTime() + duration * 60_000).toISOString(),
     { hour: '2-digit', minute: '2-digit' });
@@ -394,7 +389,7 @@ export default function AppointmentDetail({ appointmentId }: { appointmentId: st
                   <p className="text-sm font-bold text-gray-900 truncate">
                     {safeFormatDate(appointment.appointmentDate, { day: '2-digit', month: 'short', year: 'numeric' })}
                   </p>
-                  <p className="text-xs text-gray-600">{DAY_NAMES_FULL[appointment.day]}</p>
+                  <p className="text-xs text-gray-600">{safeFormatDate(appointment.appointmentDate, { weekday: 'long' })}</p>
                 </div>
               </div>
 
@@ -426,15 +421,10 @@ export default function AppointmentDetail({ appointmentId }: { appointmentId: st
             {appointment.status !== 'cancelled' && (
               <div className="mb-6 flex flex-wrap items-center gap-3">
                 {start.getTime() > Date.now() && <RescheduleAppointment id={appointment.id}
-                  currentKey={`${appointment.day}-${appointment.time}`}
-                  dates={{
-                    friday: getEventDateISO('friday', settings).split('-').slice(1).reverse().join('.') + '.',
-                    saturday: getEventDateISO('saturday', settings).split('-').slice(1).reverse().join('.') + '.',
-                    sunday: getEventDateISO('sunday', settings).split('-').slice(1).reverse().join('.') + '.',
-                  }} onChanged={fetchAppointment} />}
+                  currentKey={`${appointment.day}-${appointment.time}`} onChanged={fetchAppointment} />}
                 {appointment.status === 'confirmed' && (
-                  <Button asChild variant="outline"><a href={`${baseUrl}/api/appointment/${appointment.id}/download-ics`}>
-                    Zum Kalender hinzufügen
+                  <Button asChild variant="outline" className="min-h-11 rounded-xl border-slate-300! bg-white font-semibold text-slate-900! shadow-none hover:bg-slate-100"><a href={`${baseUrl}/api/appointment/${appointment.id}/download-ics`}>
+                    <CalendarPlus className="size-4" aria-hidden="true" /> Zum Kalender hinzufügen
                   </a></Button>
                 )}
               </div>
@@ -673,7 +663,7 @@ export default function AppointmentDetail({ appointmentId }: { appointmentId: st
               <AlertDialogTitle className="text-xl text-gray-900">Termin wirklich stornieren?</AlertDialogTitle>
             </div>
             <AlertDialogDescription className="text-sm text-gray-600 leading-relaxed">
-              Möchten Sie Ihren Termin am {DAY_NAMES_FULL[appointment.day]} um {appointment.time} Uhr
+              Möchten Sie Ihren Termin am {safeFormatDate(appointment.appointmentDate, { weekday: 'long' })} um {appointment.time} Uhr
               wirklich stornieren? Sie erhalten eine Bestätigung per E-Mail.
             </AlertDialogDescription>
           </AlertDialogHeader>

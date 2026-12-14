@@ -62,7 +62,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
       });
     }
 
-    const body = await request.json();
+    const body = await request.json() as { appointmentId?: string; action?: string; reason?: string };
     const { appointmentId: id, action } = body;
 
     console.log(`📝 POST /api/admin/appointments - Action: ${action}, ID: ${id}`);
@@ -157,7 +157,7 @@ async function confirmAppointment(
   await createAuditLog(
     KV,
     'Termin bestätigt',
-    `Termin für ${appointment.name} (${appointment.email}) am ${DAY_NAMES[appointment.day]}, ${appointment.time} Uhr wurde bestätigt.`,
+    `Termin für ${appointment.name} (${appointment.email}) am ${toISODateString(new Date(appointment.appointmentDate))}, ${appointment.time} Uhr wurde bestätigt.`,
     appointment.id,
     'Admin'
   );
@@ -173,7 +173,7 @@ async function confirmAppointment(
       appointment,
       appointmentUrl,
       locals,
-      settings.appointmentDurationMinutes
+      appointment.durationMinutes ?? settings.appointmentDurationMinutes
     );
     
     if (googleEventLink) {
@@ -200,6 +200,7 @@ async function confirmAppointment(
         email: appointment.email,
         day: appointment.appointmentDate,
         time: appointment.time,
+        durationMinutes: appointment.durationMinutes,
         company: appointment.company,
         phone: appointment.phone || '',
         message: appointment.message,
@@ -223,6 +224,7 @@ async function confirmAppointment(
           email: appointment.email,
           day: appointment.appointmentDate,
           time: appointment.time,
+        durationMinutes: appointment.durationMinutes,
           company: appointment.company,
           phone: appointment.phone || '',
           message: appointment.message,
@@ -271,7 +273,7 @@ async function cancelAppointment(
   await createAuditLog(
     KV,
     'Termin storniert',
-    `Termin für ${appointment.name} (${appointment.email}) am ${DAY_NAMES[appointment.day]}, ${appointment.time} Uhr wurde storniert${reason ? ` - Grund: ${reason}` : ''}.`,
+    `Termin für ${appointment.name} (${appointment.email}) am ${toISODateString(new Date(appointment.appointmentDate))}, ${appointment.time} Uhr wurde storniert${reason ? ` - Grund: ${reason}` : ''}.`,
     appointment.id,
     'Admin'
   );
@@ -297,6 +299,7 @@ async function cancelAppointment(
         email: appointment.email,
         day: appointment.appointmentDate,
         time: appointment.time,
+        durationMinutes: appointment.durationMinutes,
         company: appointment.company,
         phone: appointment.phone || '',
         message: appointment.message,
@@ -320,6 +323,7 @@ async function cancelAppointment(
           email: appointment.email,
           day: appointment.appointmentDate,
           time: appointment.time,
+        durationMinutes: appointment.durationMinutes,
           company: appointment.company,
           phone: appointment.phone || '',
           message: appointment.message,
@@ -358,7 +362,7 @@ async function deleteAppointmentHandler(
     await createAuditLog(
       KV,
       'Termin gelöscht',
-      `Termin für ${appointment.name} (${appointment.email}) am ${DAY_NAMES[appointment.day]}, ${appointment.time} Uhr wurde endgültig gelöscht.`,
+      `Termin für ${appointment.name} (${appointment.email}) am ${toISODateString(new Date(appointment.appointmentDate))}, ${appointment.time} Uhr wurde endgültig gelöscht.`,
       appointment.id,
       'Admin'
     );

@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
 import { CalendarDays, CheckCircle2, Clock3, Search } from 'lucide-react';
 import { createBerlinDate, toISODateString } from '../lib/date-utils';
 import { baseUrl } from '../lib/base-url';
+import type { ScheduleDay } from '../lib/event-schedule';
 
 interface TeamAppointment {
   id: string;
@@ -27,13 +28,18 @@ export function TeamOverview({ appointments, refresh, loading, error }: {
   error: string | null;
 }) {
   const today = toISODateString(new Date());
+  const [configuredDays, setConfiguredDays] = useState<ScheduleDay[]>([]);
+  useEffect(() => {
+    fetch(`${baseUrl}/api/admin/schedule`).then(response => response.ok ? response.json() as Promise<{ days: ScheduleDay[] }> : null)
+      .then(data => { if (data?.days) setConfiguredDays(data.days); }).catch(() => undefined);
+  }, []);
   const [selectedDay, setSelectedDay] = useState<string>();
   const [query, setQuery] = useState('');
   const [busy, setBusy] = useState<string>();
   const [message, setMessage] = useState('');
   const active = appointments.filter(item => item.status === 'pending' || item.status === 'confirmed')
     .map(item => ({ ...item, date: toISODateString(new Date(item.appointmentDate)) }));
-  const eventDays = [...new Set(active.map(item => item.date))].sort();
+  const eventDays = [...new Set([...active.map(item => item.date), ...configuredDays.map(day => day.date)])].sort();
   const day = selectedDay ?? eventDays.find(date => date >= today) ?? eventDays.at(-1) ?? today;
   const days = [...new Set([today, day, ...eventDays])].sort();
   const agenda = active.filter(item => item.date === day).sort((a, b) => a.time.localeCompare(b.time));
@@ -65,18 +71,23 @@ export function TeamOverview({ appointments, refresh, loading, error }: {
   return <section aria-labelledby="team-overview-heading" className="space-y-4 rounded-2xl bg-slate-50 p-3 text-slate-900 sm:p-5">
     <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:flex-row sm:items-end sm:justify-between sm:p-5">
       <div>
-        <h2 id="team-overview-heading" className="text-xl font-semibold leading-tight text-slate-900">Team-Übersicht</h2>
+        <h2 id="team-overview-heading" className="text-xl! font-semibold leading-tight text-slate-900">Team-Übersicht</h2>
         <p className="mt-1 text-sm text-slate-600">Tagesplan und Check-in für das Messeteam</p>
       </div>
-      <label className="grid gap-1.5 text-sm font-medium text-slate-800">
-        Messetag
-        <select className="min-h-11 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
-          value={day} onChange={event => setSelectedDay(event.target.value)}>
-          {days.map(date => <option key={date} value={date}>
-            {date === today ? 'Heute · ' : ''}{displayDate.format(createBerlinDate(date))}
-          </option>)}
-        </select>
-      </label>
+      <fieldset className="min-w-0">
+        <legend className="mb-1.5 text-xs font-semibold text-slate-600">Messetag</legend>
+        <div className="flex flex-wrap gap-1.5">
+          {days.map(date => (
+            <label key={date} className="relative">
+              <input type="radio" name="team-date" className="peer sr-only" checked={date === day}
+                onChange={() => setSelectedDay(date)} />
+              <span className="inline-flex min-h-10 cursor-pointer items-center rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-800 peer-checked:border-indigo-500 peer-checked:bg-indigo-50 peer-checked:font-semibold peer-checked:text-indigo-950 peer-focus-visible:outline-2 peer-focus-visible:outline-indigo-600">
+                {date === today ? 'Heute' : displayDate.format(createBerlinDate(date))}
+              </span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
     </div>
 
     <dl className="grid grid-cols-[repeat(3,minmax(0,1fr))] gap-2 sm:gap-4">

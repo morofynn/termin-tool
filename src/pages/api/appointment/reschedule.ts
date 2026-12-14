@@ -2,9 +2,9 @@ import type { APIRoute } from 'astro';
 import { getAppointment, getSettings, updateAppointment } from '../../../lib/kv-utils';
 import { finishReschedule, legacyBookingCount, lockAppointment, releaseBooking, reserveBooking } from '../../../lib/booking-capacity';
 import { createBerlinDate, toISODateString } from '../../../lib/date-utils';
-import { getEventDateISO } from '../../../lib/event-config';
+import { readSchedule } from '../../../lib/schedule-store';
+import type { Appointment } from '../../../types/appointments';
 import { generateSlotKey } from '../../../lib/slot-utils';
-import { TIME_SLOTS, type DayKey } from '../../../lib/time-slots';
 import { getAppointmentUrl } from '../../../lib/url-utils';
 import { sendCustomerNotification } from '../../../lib/email';
 
@@ -16,10 +16,10 @@ export const POST: APIRoute = async ({ request, locals, url }) => {
     Response.json({ message }, { status, headers: { 'Cache-Control': 'no-store' } });
   if (!kv || !db) return reply('Umbuchungen sind vorübergehend nicht verfügbar.', 503);
 
-  const body = await request.json().catch(() => null);
+  const body = await request.json().catch(() => null) as { appointmentId?: unknown; day?: unknown; time?: unknown } | null;
   const { appointmentId, day, time } = body ?? {};
   if (typeof appointmentId !== 'string' || typeof day !== 'string' ||
-      !Object.hasOwn(TIME_SLOTS, day) || !TIME_SLOTS[day as DayKey].includes(time)) {
+      typeof time !== 'string') {
     return reply('Bitte wählen Sie einen gültigen Termin.', 400);
   }
 
@@ -41,11 +41,15 @@ export const POST: APIRoute = async ({ request, locals, url }) => {
     }
 
     const settings = await getSettings(kv);
-    const nextDay = day as DayKey;
-    const date = getEventDateISO(nextDay, settings);
+    const schedule = await readSchedule(db, settings);
+    const eventDay = schedule.days.find(item => item.id === day);
+    const slotConfig = eventDay?.slots.find(item => item.time === time);
+    if (!eventDay?.enabled || !slotConfig) return reply('Dieser Termin ist nicht buchbar.', 409);
+    const nextDay = day as Appointment['day'];
+    const date = eventDay.date;
     const start = createBerlinDate(date, time);
     if (settings.maintenanceMode || settings.eventEnded ||
-        settings.availableDays?.[nextDay] === false || start.getTime() <= Date.now()) {
+        start.getTime() <= Date.now()) {
       return reply('Dieser Termin ist nicht buchbar.', 409);
     }
     if (appointment.time === time && toISODateString(oldStart) === date) {
@@ -59,8 +63,8 @@ export const POST: APIRoute = async ({ request, locals, url }) => {
     }
 
     const slot = generateSlotKey(nextDay, time, date);
-    const legacy = await legacyBookingCount(kv, slot);
-    held = await reserveBooking(db, slot, hold, settings.maxAppointmentsPerSlot - legacy);
+    const legacy = schedule.revision === 0 ? await legacyBookingCount(kv, slot) : 0;
+    held = await reserveBooking(db, slot, hold, slotConfig.capacity - legacy, schedule.revision);
     if (!held) return reply('Dieser Zeitslot ist nicht mehr frei. Bitte wählen Sie einen anderen.', 409);
 
     if (appointment.googleEventId) {
@@ -78,7 +82,7 @@ export const POST: APIRoute = async ({ request, locals, url }) => {
       const { access_token } = await tokenResponse.json() as { access_token: string };
       const calendar = encodeURIComponent(env.GOOGLE_CALENDAR_ID || import.meta.env.GOOGLE_CALENDAR_ID || 'primary');
       const endpoint = `https://www.googleapis.com/calendar/v3/calendars/${calendar}/events/${encodeURIComponent(appointment.googleEventId)}?sendUpdates=none`;
-      const duration = (settings.appointmentDurationMinutes ?? 30) * 60_000;
+      const duration = slotConfig.duration * 60_000;
       const patchCalendar = async (date: Date) => {
         const response = await fetch(endpoint, {
           method: 'PATCH',
@@ -96,7 +100,7 @@ export const POST: APIRoute = async ({ request, locals, url }) => {
     }
 
     const updated = {
-      ...appointment, day: nextDay, time, appointmentDate: start.toISOString(),
+      ...appointment, day: nextDay, time, durationMinutes: slotConfig.duration, appointmentDate: start.toISOString(),
       updatedAt: new Date().toISOString(),
     };
     saved = await updateAppointment(kv, updated);

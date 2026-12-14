@@ -1,3 +1,7 @@
+import type { Settings } from '../types/appointments';
+import { formatScheduleDay, type ScheduleDay } from '../lib/event-schedule';
+import { toISODateString } from '../lib/date-utils';
+import { Fragment } from 'react';
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, Calendar as CalendarIcon, Loader2, RefreshCw, CheckCircle2, XCircle, AlertCircle, Clock, User, Building2, ExternalLink } from 'lucide-react';
@@ -39,33 +43,6 @@ interface SeenAppointment {
   status: string;
   timestamp: string;
 }
-
-interface DayInfo {
-  name: string;
-  short: string;
-  date: string;
-  fullDate: string;
-}
-
-const TIME_SLOTS = {
-  friday: Array.from({ length: 15 }, (_, i) => {
-    const hour = Math.floor(i / 2) + 10;
-    const minute = i % 2 === 0 ? '00' : '30';
-    return `${hour.toString().padStart(2, '0')}:${minute}`;
-  }),
-  saturday: Array.from({ length: 15 }, (_, i) => {
-    const hour = Math.floor(i / 2) + 10;
-    const minute = i % 2 === 0 ? '00' : '30';
-    return `${hour.toString().padStart(2, '0')}:${minute}`;
-  }),
-  sunday: Array.from({ length: 13 }, (_, i) => {
-    const hour = Math.floor(i / 2) + 10;
-    const minute = i % 2 === 0 ? '00' : '30';
-    return `${hour.toString().padStart(2, '0')}:${minute}`;
-  }),
-};
-
-type DayKey = 'friday' | 'saturday' | 'sunday';
 
 const SEEN_APPOINTMENTS_KEY = 'admin_seen_appointments';
 
@@ -128,70 +105,18 @@ export default function AdminTimetable({ isOpen, onClose, seenAppointments, onSe
   const [settings, setSettings] = useState<any>(null);
   const [unseenCount, setUnseenCount] = useState(0);
   
-  // 🔥 Dynamische Day-Labels basierend auf Settings
-  const [days, setDays] = useState<Record<DayKey, DayInfo>>({
-    friday: { 
-      name: 'Freitag', 
-      short: 'Fr', 
-      date: '16.01.', 
-      fullDate: 'Freitag, 16.01.2026' 
-    },
-    saturday: { 
-      name: 'Samstag', 
-      short: 'Sa', 
-      date: '17.01.', 
-      fullDate: 'Samstag, 17.01.2026' 
-    },
-    sunday: { 
-      name: 'Sonntag', 
-      short: 'So', 
-      date: '18.01.', 
-      fullDate: 'Sonntag, 18.01.2026' 
-    },
-  });
+  const [schedule, setSchedule] = useState<ScheduleDay[]>([]);
 
   useEffect(() => {
-    // Lade Settings und aktualisiere Day-Labels
-    const fetchSettings = async () => {
-      try {
-        const response = await fetch(`${baseUrl}/api/admin/settings`);
-        if (response.ok) {
-          const data = await response.json();
-          const loadedSettings = data.settings;
-          setSettings(loadedSettings);
-          
-          const year = loadedSettings.eventYear || 2026;
-          setCurrentEventYear(year);
-          
-          // 🔥 Dynamische Day-Labels mit Settings generieren
-          setDays({
-            friday: { 
-              name: getDayName('friday', loadedSettings), 
-              short: 'Fr', 
-              date: getShortLabel('friday', loadedSettings).split(' ')[1], 
-              fullDate: getLongLabel('friday', loadedSettings) 
-            },
-            saturday: { 
-              name: getDayName('saturday', loadedSettings), 
-              short: 'Sa', 
-              date: getShortLabel('saturday', loadedSettings).split(' ')[1], 
-              fullDate: getLongLabel('saturday', loadedSettings) 
-            },
-            sunday: { 
-              name: getDayName('sunday', loadedSettings), 
-              short: 'So', 
-              date: getShortLabel('sunday', loadedSettings).split(' ')[1], 
-              fullDate: getLongLabel('sunday', loadedSettings) 
-            },
-          });
-        }
-      } catch (error) {
-        console.error('Error loading settings:', error);
-      }
-    };
-    
-    fetchSettings();
-  }, []);
+    if (!isOpen) return;
+    fetch(`${baseUrl}/api/admin/settings`).then(response => response.json() as Promise<{ settings: Settings }>).then(data => {
+      setSettings(data.settings);
+      setCurrentEventYear(data.settings.eventYear ?? 2026);
+    }).catch(error => console.error('Error loading settings:', error));
+    fetch(`${baseUrl}/api/admin/schedule`).then(response => response.json() as Promise<{ days?: ScheduleDay[] }>).then(data => {
+      if (data.days) setSchedule(data.days);
+    }).catch(error => console.error('Error loading the schedule:', error));
+  }, [isOpen]);
 
   useEffect(() => {
     if (isOpen) {
@@ -261,18 +186,9 @@ export default function AdminTimetable({ isOpen, onClose, seenAppointments, onSe
         const data: any = await response.json();
         const allAppointments = data.appointments || [];
         
-        // 🔥 FILTER: Nur Termine aus dem aktuellen Event-Jahr anzeigen
-        const filteredAppointments = allAppointments.filter((apt: Appointment) => {
-          try {
-            const aptDate = parseISO(apt.appointmentDate);
-            if (isNaN(aptDate.getTime())) return false;
-            return aptDate.getFullYear() === currentEventYear;
-          } catch {
-            return false;
-          }
-        });
-        
-        setAppointments(filteredAppointments);
+        setAppointments(allAppointments.filter((item: Appointment) =>
+          Number.isFinite(new Date(item.appointmentDate).getTime())
+        ));
         if (showRefreshing) {
           toast.success('Zeitplan aktualisiert');
         }
@@ -300,9 +216,18 @@ export default function AdminTimetable({ isOpen, onClose, seenAppointments, onSe
     window.open(`${baseUrl}/termin/${apt.id}`, '_blank');
   };
 
-  const getAppointmentsForSlot = (day: DayKey, time: string) => {
-    return appointments.filter(apt => apt.day === day && apt.time === time);
-  };
+  const slotsByDate = new Map(schedule.map(day => [day.date, new Set(day.slots.map(slot => slot.time))]));
+  const appointmentDates = new Map<string, Appointment[]>();
+  for (const appointment of appointments) {
+    const date = toISODateString(new Date(appointment.appointmentDate));
+    if (!slotsByDate.has(date) && !date.startsWith(String(currentEventYear))) continue;
+    if (!slotsByDate.has(date)) slotsByDate.set(date, new Set());
+    slotsByDate.get(date)!.add(appointment.time);
+    const key = `${date}-${appointment.time}`;
+    appointmentDates.set(key, [...(appointmentDates.get(key) ?? []), appointment]);
+  }
+  const days = [...slotsByDate.keys()].sort();
+  const times = [...new Set([...slotsByDate.values()].flatMap(slots => [...slots]))].sort();
 
   if (!isOpen) return null;
 
@@ -397,7 +322,11 @@ export default function AdminTimetable({ isOpen, onClose, seenAppointments, onSe
                     </div>
 
                     {/* Timetable Grid */}
-                    <div className="grid grid-cols-4 gap-2 sm:gap-4">
+                    <div className="overflow-x-auto">
+                    <div className="grid gap-2 sm:gap-4" style={{
+                      gridTemplateColumns: `3.5rem repeat(${Math.max(days.length, 1)}, minmax(9rem, 1fr))`,
+                      minWidth: `${3.5 + days.length * 9.5}rem`,
+                    }}>
                       {/* Header Row - Zeit-Spalte */}
                       <div className="sticky top-0 bg-white z-20 pb-2">
                         <div className="text-center font-semibold text-gray-700 text-[10px] sm:text-sm py-2 sm:py-3 bg-gray-100 rounded-md sm:rounded-lg">
@@ -406,22 +335,17 @@ export default function AdminTimetable({ isOpen, onClose, seenAppointments, onSe
                       </div>
 
                       {/* Header Row - Tage */}
-                      {(Object.keys(days) as DayKey[]).map((day) => (
+                      {days.map((day) => (
                         <div key={day} className="sticky top-0 bg-white z-20 pb-2">
                           <div className="text-center font-semibold text-gray-900 py-2 sm:py-3 bg-gradient-to-br from-indigo-50 to-purple-50 rounded-md sm:rounded-lg border border-indigo-200">
-                            <div className="text-xs sm:text-base">{days[day].short}</div>
-                            <div className="text-[9px] sm:text-xs text-gray-600 mt-0.5">{days[day].date}</div>
+                            <div className="text-xs sm:text-base">{formatScheduleDay(day)}</div>
                           </div>
                         </div>
                       ))}
 
                       {/* Time Rows */}
-                      {Array.from(new Set([
-                        ...TIME_SLOTS.friday,
-                        ...TIME_SLOTS.saturday,
-                        ...TIME_SLOTS.sunday
-                      ])).sort().map((time) => (
-                        <>
+                      {times.map(time => (
+                        <Fragment key={time}>
                           {/* Zeit-Label */}
                           <div key={`time-${time}`} className="flex items-start justify-center pt-2 sm:pt-4">
                             <Badge variant="outline" className="text-[9px] sm:text-xs font-semibold text-gray-700 bg-gray-50 px-1.5 sm:px-2 py-0.5 sm:py-1">
@@ -430,9 +354,9 @@ export default function AdminTimetable({ isOpen, onClose, seenAppointments, onSe
                           </div>
 
                           {/* Slots für jeden Tag */}
-                          {(Object.keys(days) as DayKey[]).map((day) => {
-                            const hasSlot = TIME_SLOTS[day].includes(time);
-                            const slotAppointments = hasSlot ? getAppointmentsForSlot(day, time) : [];
+                          {days.map((day) => {
+                            const hasSlot = slotsByDate.get(day)?.has(time);
+                            const slotAppointments = appointmentDates.get(`${day}-${time}`) ?? [];
 
                             return (
                               <div key={`${day}-${time}`} className="min-h-[60px] sm:min-h-[80px]">
@@ -517,8 +441,9 @@ export default function AdminTimetable({ isOpen, onClose, seenAppointments, onSe
                               </div>
                             );
                           })}
-                        </>
+                        </Fragment>
                       ))}
+                    </div>
                     </div>
                   </div>
                 </ScrollArea>

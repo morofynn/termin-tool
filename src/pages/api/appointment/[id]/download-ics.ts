@@ -40,7 +40,7 @@ export const GET: APIRoute = async ({ params, locals, request }) => {
     }
     
     const startDateTime = createBerlinDate(toISODateString(appointmentDate), appointment.time);
-    const endDateTime = new Date(startDateTime.getTime() + (settings.appointmentDurationMinutes ?? 30) * 60_000);
+    const endDateTime = new Date(startDateTime.getTime() + (appointment.durationMinutes ?? settings.appointmentDurationMinutes ?? 30) * 60_000);
     const appointmentUrl = getAppointmentUrl(id, locals.runtime?.env, new URL(request.url).origin);
     const location = `${settings.eventLocation}, ${settings.eventHall}`;
 

@@ -1,4 +1,5 @@
-import { TIME_SLOTS } from '../../lib/time-slots';
+import { readSchedule } from '../../lib/schedule-store';
+import { formatScheduleDay } from '../../lib/event-schedule';
 import type { APIRoute } from 'astro';
 import { createAuditLog } from './admin/audit-log';
 import { sendAdminNotification, sendCustomerNotification } from '../../lib/email';
@@ -6,8 +7,6 @@ import { validateFormData } from '../../lib/validation';
 import { checkRateLimit, getClientIP } from '../../lib/rate-limit';
 import { DEFAULT_SETTINGS } from '../../lib/constants';
 import type { Appointment, Settings, DayKey } from '../../types/appointments';
-import { getEventDateISO, type EventDay } from '../../lib/event-config';
-import { getLongLabel } from '../../lib/event-config';
 import { getAppointmentUrl } from '../../lib/url-utils';
 
 // ✅ NEW: Import Utils
@@ -16,15 +15,8 @@ import { generateSlotKey } from '../../lib/slot-utils';
 import { legacyBookingCount, reserveBooking, releaseBooking } from '../../lib/booking-capacity';
 import { createAppointmentDateTime } from '../../lib/date-utils';
 
-// Helper-Funktion für Day-Labels
-const DAY_NAMES_FULL: Record<DayKey, string> = {
-  friday: getLongLabel('friday'),
-  saturday: getLongLabel('saturday'),
-  sunday: getLongLabel('sunday'),
-};
-
 interface BookingRequest {
-  day: DayKey;
+  day: Appointment['day'];
   time: string;
   name: string;
   company?: string;
@@ -106,11 +98,14 @@ export const POST: APIRoute = async ({ request, locals, url }) => {
     // Verwende sanitized data
     const sanitizedData = validation.sanitized!;
 
-    if (!Object.hasOwn(TIME_SLOTS, day) || !TIME_SLOTS[day].includes(time) ||
-        settings.availableDays?.[day] === false || settings.maintenanceMode || settings.eventEnded) {
-      return new Response(JSON.stringify({ message: 'Dieser Termin ist nicht buchbar.' }), {
-        status: 400, headers: { 'Content-Type': 'application/json' },
-      });
+    const db = locals.runtime?.env?.BOOKINGS_DB;
+    if (!db) return Response.json({ message: 'Buchungen sind vorübergehend nicht verfügbar.' }, { status: 503 });
+    const schedule = await readSchedule(db, settings);
+    const eventDay = schedule.days.find(item => item.id === day);
+    const slotConfig = eventDay?.slots.find(item => item.time === time);
+    if (!eventDay?.enabled || !slotConfig || settings.maintenanceMode || settings.eventEnded ||
+        Date.parse(createAppointmentDateTime(eventDay.date, time)) <= Date.now()) {
+      return Response.json({ message: 'Dieser Termin ist nicht buchbar.' }, { status: 400 });
     }
 
     // ✅ MIGRATION: DOPPELBUCHUNGSSCHUTZ (mit Utility)
@@ -140,14 +135,14 @@ export const POST: APIRoute = async ({ request, locals, url }) => {
     }
 
     // === DYNAMISCHES DATUM AUS SETTINGS VERWENDEN ===
-    const eventDateISO = getEventDateISO(day as EventDay, settings);
+    const eventDateISO = eventDay.date;
     
     // ✅ MIGRATION: DateTime mit Utility erstellen
     const appointmentDateTimeStr = createAppointmentDateTime(eventDateISO, time);
     const appointmentDate = new Date(appointmentDateTimeStr);
 
     // Endzeit (aus Settings)
-    const endDate = new Date(appointmentDate.getTime() + (settings.appointmentDurationMinutes || 30) * 60_000);
+    const endDate = new Date(appointmentDate.getTime() + slotConfig.duration * 60_000);
 
     // ✅ FIX RACE CONDITION: Appointment ID JETZT generieren
     const appointmentId = `apt_${Date.now()}_${crypto.randomUUID()}`;
@@ -157,16 +152,9 @@ export const POST: APIRoute = async ({ request, locals, url }) => {
     
     const autoConfirm = settings.bookingMode === 'automatic';
 
-    const db = locals.runtime?.env?.BOOKINGS_DB;
-    if (!db) {
-      return new Response(JSON.stringify({ message: 'Buchungen sind vorübergehend nicht verfügbar.' }), {
-        status: 503,
-        headers: { 'Content-Type': 'application/json' },
-      });
-    }
     const slot = generateSlotKey(day, time, eventDateISO);
-    const legacyCount = await legacyBookingCount(kv, slot);
-    const reserved = await reserveBooking(db, slot, appointmentId, settings.maxAppointmentsPerSlot - legacyCount);
+    const legacyCount = schedule.revision === 0 ? await legacyBookingCount(kv, slot) : 0;
+    const reserved = await reserveBooking(db, slot, appointmentId, slotConfig.capacity - legacyCount, schedule.revision);
     if (!reserved) {
       return new Response(
         JSON.stringify({ message: 'Dieser Zeitslot ist leider bereits ausgebucht. Bitte wählen Sie einen anderen Zeitpunkt.' }),
@@ -180,6 +168,7 @@ export const POST: APIRoute = async ({ request, locals, url }) => {
       id: appointmentId,
       day,
       time,
+      durationMinutes: slotConfig.duration,
       name: sanitizedData.name,
       company: sanitizedData.company || undefined,
       phone: sanitizedData.phone,
@@ -303,7 +292,7 @@ Termin verwalten: ${appointmentUrl}
       await createAuditLog(
         kv,
         actionText,
-        `${sanitizedData.name} (${sanitizedData.email}) hat einen Termin für ${DAY_NAMES_FULL[day]}, ${time} Uhr ${autoConfirm ? "gebucht" : "angefragt"}. Status: ${statusText}. IP: ${clientIP}`,
+        `${sanitizedData.name} (${sanitizedData.email}) hat einen Termin für ${formatScheduleDay(eventDateISO, 'long')}, ${time} Uhr ${autoConfirm ? "gebucht" : "angefragt"}. Status: ${statusText}. IP: ${clientIP}`,
         appointmentId,
         sanitizedData.email
       );
@@ -316,6 +305,7 @@ Termin verwalten: ${appointmentUrl}
         email: sanitizedData.email,
         day: eventDateISO,
         time,
+        durationMinutes: slotConfig.duration,
         message: sanitizedData.message,
         appointmentUrl,
         action: (autoConfirm ? 'instant-booked' : 'requested') as 'instant-booked' | 'requested',
