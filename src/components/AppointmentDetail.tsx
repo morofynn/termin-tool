@@ -60,6 +60,7 @@ interface AppSettings {
   logoUrl: string;
   eventLocation: string;
   eventHall: string;
+  eventYear?: number;
 }
 
 const DAY_NAMES_FULL: Record<string, string> = {
@@ -125,6 +126,7 @@ export default function AppointmentDetail({ appointmentId }: { appointmentId: st
           logoUrl: data.settings.logoUrl || DEFAULT_SETTINGS.logoUrl,
           eventLocation: data.settings.eventLocation || DEFAULT_SETTINGS.eventLocation,
           eventHall: data.settings.eventHall || DEFAULT_SETTINGS.eventHall,
+          eventYear: data.settings.eventYear,
         });
       }
     } catch (err) {
@@ -213,7 +215,7 @@ export default function AppointmentDetail({ appointmentId }: { appointmentId: st
 
   // Dynamische Überschrift basierend auf Status - zweizeilig
   const getTitleLines = () => {
-    const eventName = getEventName(); // ✅ Nutze zentrale Funktion
+    const eventName = getEventName(settings);
     
     if (appointment?.status === 'pending') {
       return {
